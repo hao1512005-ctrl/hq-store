@@ -1,0 +1,41 @@
+# Dependencies
+node_modules/
+
+# Local secrets and configuration
+.env
+.env.*
+!.env.example
+api_key.txt
+appsettings.Development.json
+
+# Build outputs
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+[Oo]ut/
+artifacts/
+dist/
+dist-ssr/
+
+# IDE & Editor
+.vs/
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.user
+*.suo
+*.rsuser
+*.userosscache
+*.sln.docstates
+
+# Logs & OS
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db
+*.local
