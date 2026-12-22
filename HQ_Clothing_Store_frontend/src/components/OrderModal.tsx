@@ -3,6 +3,7 @@ import { Package } from 'lucide-react';
 import { toast } from 'react-toastify';
 import axios from 'axios';
 import { API_BASE } from '../services/api';
+import { confirmDialog } from '../utils/notify';
 import {
   canConfirmCodPayment,
   executeConfirmCodPayment,
@@ -90,7 +91,13 @@ const OrderDetailModal = ({
       isAdmin: adminFlag,
       inFlight: isConfirmingCod,
       setInFlight: setIsConfirmingCod,
-      confirmAction: (message) => window.confirm(message),
+      confirmAction: (message) =>
+        confirmDialog({
+          title: 'Xác nhận thanh toán COD',
+          message,
+          confirmText: 'Xác nhận đã thu',
+          cancelText: 'Đóng',
+        }),
       confirmCodApi: async (orderId) => {
         await axios.put(`${API_BASE}/orders/${orderId}/confirm-cod-payment`);
       },

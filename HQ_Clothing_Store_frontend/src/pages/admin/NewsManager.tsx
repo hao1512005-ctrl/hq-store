@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { toast } from 'react-toastify';
+import { confirmDialog } from '../../utils/notify';
 import { FiEdit, FiTrash2, FiSearch, FiX, FiMenu, FiFileText, FiTag } from 'react-icons/fi';
 import AdminSidebar from '../../components/AdminSidebar';
 import NewsModal from '../../components/NewsModal';
@@ -126,22 +127,29 @@ const NewsManager = () => {
       setFilteredNews(data);
       closeModal();
     } catch (error: any) {
-      toast.error(`❌ ${error.response?.data?.message || error.message}`);
+      toast.error(error.response?.data?.message || error.message);
     } finally {
       setSaving(false);
     }
   };
 
   const handleDelete = async (id: number, title: string) => {
-    if (!window.confirm(`Xóa "${title}"?`)) return;
+    const confirmed = await confirmDialog({
+      title: 'Xóa bài viết',
+      message: `Bạn có chắc muốn xóa "${title}"?`,
+      confirmText: 'Xóa bài viết',
+      cancelText: 'Hủy',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
     try {
       await newsApi.delete(id);
-      toast.success('✅ Xóa thành công');
+      toast.success('Xóa bài viết thành công');
       const data = await newsApi.getAllForAdmin();
       setNews(data);
       setFilteredNews(data);
-    } catch (error: any) {
-      toast.error('❌ Lỗi xóa');
+    } catch {
+      toast.error('Lỗi khi xóa bài viết');
     }
   };
 

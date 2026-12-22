@@ -130,7 +130,7 @@ const ProductModal: React.FC<ProductModalProps> = ({
           : v
       ));
       cancelEditVariant();
-      toast.success(' Cập nhật variant thành công');
+      toast.success('Cập nhật phân loại thành công');
     } else {
       // Add variant mới
       const newVariant = {
@@ -139,7 +139,7 @@ const ProductModal: React.FC<ProductModalProps> = ({
       };
       setVariants([...variants, newVariant]);
       setVariantForm(EMPTY_VARIANT);
-      toast.success(' Thêm variant thành công');
+      toast.success('Thêm phân loại thành công');
     }
   };
 
@@ -149,7 +149,7 @@ const ProductModal: React.FC<ProductModalProps> = ({
       cancelEditVariant();
     }
     setVariants(variants.filter(v => v.tempId !== tempId));
-    toast.success('Xóa variant thành công');
+    toast.success('Xóa phân loại thành công');
   };
 
   const handleModalSave = async () => {
@@ -157,7 +157,7 @@ const ProductModal: React.FC<ProductModalProps> = ({
     const result = productController.validateProduct(formData);
     
     if (!result.success) {
-      toast.error(`❌ ${result.message}`);
+      toast.error(result.message);
       if (result.field && result.message) {
         setErrors({ [result.field]: result.message });
       }
@@ -166,7 +166,7 @@ const ProductModal: React.FC<ProductModalProps> = ({
 
     // Nếu là PRODUCT MỚI (không edit) -> Phải có ít nhất 1 variant
     if (!isEditing && variants.length === 0) {
-      toast.error('⚠️ Vui lòng thêm ít nhất 1 kích cỡ/màu/giá');
+      toast.warning('Vui lòng thêm ít nhất 1 kích cỡ/màu/giá');
       return;
     }
 

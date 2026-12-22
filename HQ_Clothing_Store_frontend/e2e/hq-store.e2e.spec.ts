@@ -121,10 +121,10 @@ test.describe("H&Q Store Critical E2E Flows", () => {
     await page.getByPlaceholder("Số 120 Phố Huế, Hai Bà Trưng").fill("120 Phố Huế");
     await page.getByText("Thanh toán khi nhận hàng (COD)").click();
 
-    page.on("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: "HOÀN TẤT THANH TOÁN" }).click();
 
     await expect(page).toHaveURL(/\/home$/);
+    await expect(page.getByText(/Đã tạo đơn hàng #HQ.*thành công/i)).toBeVisible();
     // Stock deducted from 10 down to 8
     expect(state.products[0].variants[0].stockQuantity).toBe(8);
     expect(state.orders).toHaveLength(1);
@@ -204,8 +204,9 @@ test.describe("H&Q Store Critical E2E Flows", () => {
     await page.goto("/orders-history");
     await expect(page.getByText(/ĐƠN HÀNG #HQ2612220777/)).toBeVisible();
 
-    page.on("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: "Hủy đơn" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.getByRole("button", { name: "Xác nhận hủy" }).click();
 
     await expect(page.getByText("ĐÃ HỦY (1)")).toBeVisible();
     expect(state.orders[0].status).toBe("Cancel");

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { toast } from "react-toastify";
 import ProductCard from '../components/ProductCard';
 import NewsCard from '../components/NewsCard';
 import ServicesCard from '../components/ServicesCard';
@@ -177,7 +178,7 @@ const Home = () => {
     try {
       await addToCart(variantId, quantity);
     } catch (error) {
-      alert(error instanceof Error ? error.message : "Không thể thêm vào giỏ hàng.");
+      toast.error(error instanceof Error ? error.message : "Không thể thêm vào giỏ hàng.");
     }
   };
 

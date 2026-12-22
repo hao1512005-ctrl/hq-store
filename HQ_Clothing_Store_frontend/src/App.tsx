@@ -2,7 +2,9 @@ import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useState, useEffect, type JSX } from 'react';
 import axios from 'axios';
 import { ToastContainer } from 'react-toastify';
+import { AlertCircle, AlertTriangle, Check, Info, X } from 'lucide-react';
 import 'react-toastify/dist/ReactToastify.css';
+import HqConfirmDialogHost from './components/HqConfirmDialogHost';
 import Navbar from './components/Header'; 
 import AuthForm from './pages/AuthForm';
 import Logout from './pages/Logout';
@@ -38,17 +40,19 @@ import OrderHistoryPage from './pages/OrderHistoryPage';
 import OrderDetailPage from './pages/OrderDetailPage';
 import { AIChatbot } from './components/AIChatbot';
 
-const RootRedirect = () => {
+function isStoredAdminRole(): boolean {
   const auth = sessionStorage.getItem("auth");
-  if (auth) {
-    try {
-      const user = JSON.parse(auth).user;
-      if (user?.role?.toLowerCase() === 'admin') {
-        return <Navigate to="/admin" replace />;
-      }
-    } catch {}
+  if (!auth) return false;
+  try {
+    const parsed = JSON.parse(auth) as { user?: { role?: string } };
+    return parsed?.user?.role?.toLowerCase() === "admin";
+  } catch {
+    return false;
   }
-  return <Navigate to="/home" replace />;
+}
+
+const RootRedirect = () => {
+  return <Navigate to={isStoredAdminRole() ? "/admin" : "/home"} replace />;
 };
 
 const AdminRoute = ({ children }: { children: JSX.Element }) => {
@@ -89,7 +93,54 @@ function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-white">
-      <ToastContainer position="top-right" autoClose={3000} />
+      <ToastContainer
+        position="top-right"
+        autoClose={2800}
+        newestOnTop
+        closeOnClick
+        pauseOnHover
+        className="hq-toast-container"
+        toastClassName="hq-toast"
+        icon={({ type }) => {
+          if (type === "success") {
+            return (
+              <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#141414] text-white">
+                <Check className="h-3.5 w-3.5" />
+              </span>
+            );
+          }
+          if (type === "error") {
+            return (
+              <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-red-50 text-red-600">
+                <AlertCircle className="h-3.5 w-3.5" />
+              </span>
+            );
+          }
+          if (type === "warning") {
+            return (
+              <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-50 text-amber-700">
+                <AlertTriangle className="h-3.5 w-3.5" />
+              </span>
+            );
+          }
+          return (
+            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#EAE8E3] bg-[#FAF9F6] text-[#141414]">
+              <Info className="h-3.5 w-3.5" />
+            </span>
+          );
+        }}
+        closeButton={({ closeToast }) => (
+          <button
+            type="button"
+            onClick={closeToast}
+            aria-label="Đóng thông báo"
+            className="hq-toast-close"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
+      />
+      <HqConfirmDialogHost />
       
       {!isHideLayout && <Navbar />}
 

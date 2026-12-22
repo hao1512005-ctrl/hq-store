@@ -93,7 +93,7 @@ export interface ConfirmCodPaymentDeps<TOrder extends PaymentStatusOrderShape> {
   isAdmin: boolean;
   inFlight: boolean;
   setInFlight: (loading: boolean) => void;
-  confirmAction: (message: string) => boolean;
+  confirmAction: (message: string) => boolean | Promise<boolean>;
   confirmCodApi: (orderId: number) => Promise<void>;
   reloadOrderApi: (orderId: number) => Promise<TOrder>;
   onSuccess: (reloadedOrder: TOrder) => void;
@@ -114,7 +114,7 @@ export const executeConfirmCodPayment = async <TOrder extends PaymentStatusOrder
   if (inFlight) return false;
   if (!canConfirmCodPayment(order, isAdmin)) return false;
 
-  const confirmed = confirmAction('Xác nhận đơn hàng này đã thu tiền COD?');
+  const confirmed = await confirmAction('Xác nhận đơn hàng này đã thu tiền COD?');
   if (!confirmed) return false;
 
   setInFlight(true);

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import axios from "axios";
+import { toast } from "react-toastify";
 import {
   ArrowRight,
   Check,
@@ -157,7 +158,7 @@ const ProfilePage = () => {
     if (!user) return;
 
     if (newPassword !== confirmNewPassword) {
-      alert("Mật khẩu mới không khớp!");
+      toast.warning("Mật khẩu mới không khớp!");
       return;
     }
 
@@ -167,7 +168,7 @@ const ProfilePage = () => {
         currentPassword,
         newPassword,
       });
-      alert("Cập nhật mật khẩu thành công!");
+      toast.success("Cập nhật mật khẩu thành công!");
       setShowChangePassword(false);
       setCurrentPassword("");
       setNewPassword("");
@@ -177,7 +178,7 @@ const ProfilePage = () => {
       const message = axios.isAxiosError(error)
         ? (error.response?.data as { message?: string } | undefined)?.message
         : undefined;
-      alert(message || "Đổi mật khẩu thất bại!");
+      toast.error(message || "Đổi mật khẩu thất bại!");
     }
   };
 
@@ -192,7 +193,7 @@ const ProfilePage = () => {
         phone: editPhone,
         address: editAddress,
       });
-      alert("Cập nhật thông tin thành công!");
+      toast.success("Cập nhật thông tin thành công!");
 
       setUser({
         ...user,
@@ -217,7 +218,7 @@ const ProfilePage = () => {
       const message = axios.isAxiosError(error)
         ? (error.response?.data as { message?: string } | undefined)?.message
         : undefined;
-      alert(message || "Cập nhật thông tin thất bại!");
+      toast.error(message || "Cập nhật thông tin thất bại!");
     }
   };
 

@@ -5,6 +5,8 @@ import { Search, Trash2, Phone } from 'lucide-react';
 import AdminSidebar from '../../components/AdminSidebar';
 import CustomerModal from '../../components/CustomerModal';
 import { API_BASE } from '../../services/api';
+import { confirmDialog } from '../../utils/notify';
+import { toast } from 'react-toastify';
 
 // --- Interface dữ liệu ---
 interface Customer {
@@ -65,11 +67,22 @@ const CustomerManager = () => {
   };
 
   const handleDeleteCustomer = async (id: number) => {
-    if (window.confirm('Bạn có chắc muốn xóa khách hàng này?')) {
+    const confirmed = await confirmDialog({
+      title: 'Xóa khách hàng',
+      message: 'Bạn có chắc muốn xóa khách hàng này?',
+      confirmText: 'Xác nhận xóa',
+      cancelText: 'Hủy',
+      variant: 'danger',
+    });
+    if (confirmed) {
       try {
         await axios.delete(`${API_BASE}/users/${id}`);
         setCustomers(prev => prev.filter(c => c.id !== id));
-      } catch (error) { console.error(error); }
+        toast.success('Đã xóa khách hàng thành công');
+      } catch (error) {
+        console.error(error);
+        toast.error('Không thể xóa khách hàng');
+      }
     }
   };
 

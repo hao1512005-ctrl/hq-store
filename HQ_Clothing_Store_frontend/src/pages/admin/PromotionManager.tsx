@@ -4,6 +4,7 @@ import { Search, Trash2, Edit2, Plus, X as CloseIcon } from 'lucide-react';
 import { FiX, FiMenu } from "react-icons/fi";
 import AdminSidebar from '../../components/AdminSidebar';
 import { toast } from 'react-toastify';
+import { confirmDialog } from '../../utils/notify';
 import { API_BASE } from '../../services/api';
 
 const PromotionManager = () => {
@@ -97,12 +98,19 @@ const PromotionManager = () => {
   };
 
   const handleDelete = async (id: number) => {
-    if (window.confirm("Bạn có chắc chắn muốn xóa mã khuyến mại này không?")) {
+    const confirmed = await confirmDialog({
+      title: 'Xóa mã khuyến mại',
+      message: 'Bạn có chắc chắn muốn xóa mã khuyến mại này không?',
+      confirmText: 'Xác nhận xóa',
+      cancelText: 'Hủy',
+      variant: 'danger',
+    });
+    if (confirmed) {
       try {
         await axios.delete(`${API_BASE}/promotions/${id}`);
         toast.success("Đã xóa thành công!");
         fetchPromotions();
-      } catch (error) { toast.error("Lỗi khi xóa!"); }
+      } catch { toast.error("Lỗi khi xóa!"); }
     }
   };
 

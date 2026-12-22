@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { toast } from "react-toastify";
 import {
   ArrowLeft,
   Check,
@@ -63,7 +64,7 @@ const PaymentPage = () => {
 
   useEffect(() => {
     if (timeLeft === 0) {
-      alert("Thời gian thanh toán đã hết. Vui lòng thử lại!");
+      toast.warning("Thời gian thanh toán đã hết. Vui lòng thử lại!");
       navigate("/cart");
     }
   }, [timeLeft, navigate]);
@@ -90,7 +91,7 @@ const PaymentPage = () => {
   };
 
   const handleFinish = () => {
-    alert(
+    toast.success(
       "Cảm ơn bạn! Đơn hàng sẽ được xử lý sau khi chúng tôi xác nhận thanh toán."
     );
     navigate("/home");

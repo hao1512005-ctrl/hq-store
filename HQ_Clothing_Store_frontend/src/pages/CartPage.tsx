@@ -19,6 +19,7 @@ import {
   Zap,
 } from "lucide-react";
 import { toast } from "react-toastify";
+import { confirmDialog } from "../utils/notify";
 import { API_BASE, cartApi, productApi, promotionsApi, type Variant } from "../services/api";
 import type { PromotionItem, PromotionValidationResult } from "../services/api";
 import { PromoSelectionModal } from "../components/PromoSelectionModal";
@@ -301,9 +302,13 @@ const CartPage = () => {
   };
 
   const handleRemove = async (id: number) => {
-    const confirmDelete = window.confirm(
-      "Bạn có muốn xóa sản phẩm khỏi giỏ hàng không?"
-    );
+    const confirmDelete = await confirmDialog({
+      title: "Xóa sản phẩm",
+      message: "Bạn có muốn xóa sản phẩm này khỏi giỏ hàng không?",
+      confirmText: "Xóa",
+      cancelText: "Giữ lại",
+      variant: "danger",
+    });
     if (!confirmDelete) return;
 
     try {
@@ -312,10 +317,11 @@ const CartPage = () => {
       const updatedItems = cart.items.filter((item) => item.id !== id);
       setCart({ ...cart, items: updatedItems });
       setSelectedItems((prev) => prev.filter((itemId) => itemId !== id));
+      toast.success("Đã xóa sản phẩm khỏi giỏ hàng.");
       window.dispatchEvent(new Event("cartUpdated"));
     } catch (err) {
       console.error("Lỗi xóa sản phẩm:", err);
-      alert("Không thể xóa sản phẩm khỏi giỏ hàng");
+      toast.error("Không thể xóa sản phẩm khỏi giỏ hàng.");
     }
   };
 

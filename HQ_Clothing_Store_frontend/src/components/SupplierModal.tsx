@@ -52,7 +52,7 @@ const SupplierModal: React.FC<SupplierModalProps> = ({
       // Set error with field name from controller
       if (result.field && result.message) {
         setErrors({ [result.field]: result.message });
-        toast.error(`❌ ${result.message}`);
+        toast.error(result.message);
       }
       return;
     }

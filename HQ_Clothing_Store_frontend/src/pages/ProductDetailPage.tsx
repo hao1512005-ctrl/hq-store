@@ -133,11 +133,10 @@ function renderStars(rating: number, sizeClass = "h-3.5 w-3.5") {
       {[1, 2, 3, 4, 5].map((starIndex) => (
         <Star
           key={starIndex}
-          className={`${sizeClass} ${
-            starIndex <= rounded
-              ? "fill-amber-400 text-amber-400"
-              : "fill-neutral-200 text-neutral-200"
-          }`}
+          className={`${sizeClass} ${starIndex <= rounded
+            ? "fill-amber-400 text-amber-400"
+            : "fill-neutral-200 text-neutral-200"
+            }`}
         />
       ))}
     </span>
@@ -291,15 +290,15 @@ const ProductDetailPage = () => {
 
   const availableSizes = selectedColor
     ? product.variants
-        .filter((v) => v.color === selectedColor)
-        .map((v) => v.size)
+      .filter((v) => v.color === selectedColor)
+      .map((v) => v.size)
     : allSizes;
 
   const selectedVariant =
     selectedColor && selectedSize
       ? product.variants.find(
-          (v) => v.color === selectedColor && v.size === selectedSize
-        ) || null
+        (v) => v.color === selectedColor && v.size === selectedSize
+      ) || null
       : null;
 
   const wishlistTargetVariant = selectedVariant || product.variants[0] || null;
@@ -326,7 +325,7 @@ const ProductDetailPage = () => {
   const handleToggleFavorite = async () => {
     const userId = getUserId();
     if (!userId) {
-      alert("Vui lòng đăng nhập để thêm vào yêu thích!");
+      toast.info("Vui lòng đăng nhập để thêm vào yêu thích!");
       navigate("/auth");
       return;
     }
@@ -357,15 +356,15 @@ const ProductDetailPage = () => {
 
   const validateVariantSelection = (): Variant | null => {
     if (!selectedColor || !selectedSize) {
-      alert("Vui lòng chọn màu và size!");
+      toast.warning("Vui lòng chọn màu sắc và kích cỡ!");
       return null;
     }
     if (!selectedVariant) {
-      alert("Variant không hợp lệ!");
+      toast.error("Phân loại sản phẩm không hợp lệ!");
       return null;
     }
     if (Number(selectedVariant.stockQuantity) <= 0) {
-      alert("Sản phẩm này hiện đã hết hàng!");
+      toast.warning("Sản phẩm này hiện đã hết hàng!");
       return null;
     }
     return selectedVariant;
@@ -377,7 +376,7 @@ const ProductDetailPage = () => {
 
     const userId = getUserId();
     if (!userId) {
-      alert("Bạn cần đăng nhập để thêm sản phẩm vào giỏ hàng!");
+      toast.info("Vui lòng đăng nhập để thêm sản phẩm vào giỏ hàng!");
       navigate("/auth");
       return;
     }
@@ -389,11 +388,11 @@ const ProductDetailPage = () => {
         quantity,
       });
 
-      alert("Đã thêm vào giỏ hàng!");
+      toast.success("Đã thêm sản phẩm vào giỏ hàng!");
       navigate("/cart");
     } catch (err) {
       console.error(err);
-      alert("Lỗi thêm giỏ hàng!");
+      toast.error("Không thể thêm sản phẩm vào giỏ hàng!");
     }
   };
 
@@ -403,7 +402,7 @@ const ProductDetailPage = () => {
 
     const userId = getUserId();
     if (!userId) {
-      alert("Bạn cần đăng nhập để mua sản phẩm!");
+      toast.info("Vui lòng đăng nhập để mua sản phẩm!");
       navigate("/auth");
       return;
     }
@@ -437,7 +436,7 @@ const ProductDetailPage = () => {
       });
     } catch (err) {
       console.error(err);
-      alert("Không thể chuyển sang thanh toán lúc này!");
+      toast.error("Không thể chuyển sang thanh toán lúc này!");
     }
   };
 
@@ -470,7 +469,7 @@ const ProductDetailPage = () => {
       if (axios.isAxiosError(err)) {
         setReviewError(
           (err.response?.data as { message?: string } | undefined)?.message ||
-            "Không thể gửi đánh giá."
+          "Không thể gửi đánh giá."
         );
       } else {
         setReviewError("Không thể gửi đánh giá.");
@@ -538,11 +537,10 @@ const ProductDetailPage = () => {
                   type="button"
                   onClick={() => setActiveImageView(index)}
                   aria-label={`Xem góc ${view.label}`}
-                  className={`aspect-square w-16 shrink-0 overflow-hidden rounded-xl bg-white transition sm:w-full ${
-                    activeImageView === index
-                      ? "border-2 border-neutral-950 shadow-xs"
-                      : "border border-neutral-200 opacity-75 hover:opacity-100"
-                  }`}
+                  className={`aspect-square w-16 shrink-0 overflow-hidden rounded-xl bg-white transition sm:w-full ${activeImageView === index
+                    ? "border-2 border-neutral-950 shadow-xs"
+                    : "border border-neutral-200 opacity-75 hover:opacity-100"
+                    }`}
                 >
                   <img
                     src={mainImageSrc}
@@ -560,9 +558,8 @@ const ProductDetailPage = () => {
                   src={mainImageSrc}
                   onError={handleProductImageError}
                   alt={product.name}
-                  className={`h-full w-full object-cover transition-transform duration-500 ${
-                    GALLERY_VIEWS[activeImageView]?.imgClass || "object-center"
-                  }`}
+                  className={`h-full w-full object-cover transition-transform duration-500 ${GALLERY_VIEWS[activeImageView]?.imgClass || "object-center"
+                    }`}
                 />
               </div>
 
@@ -573,9 +570,8 @@ const ProductDetailPage = () => {
                 className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full border border-neutral-200/80 bg-white/95 text-neutral-700 shadow-xs transition hover:scale-105 hover:text-black"
               >
                 <Heart
-                  className={`h-4 w-4 ${
-                    isFavorite ? "fill-red-500 text-red-500" : ""
-                  }`}
+                  className={`h-4 w-4 ${isFavorite ? "fill-red-500 text-red-500" : ""
+                    }`}
                 />
               </button>
             </div>
@@ -667,11 +663,10 @@ const ProductDetailPage = () => {
                       className="group inline-flex items-center gap-2 text-xs transition"
                     >
                       <span
-                        className={`flex h-7 w-7 items-center justify-center rounded-full border transition ${
-                          active
-                            ? "border-2 border-neutral-950 p-0.5"
-                            : "border-neutral-300 group-hover:border-neutral-600"
-                        }`}
+                        className={`flex h-7 w-7 items-center justify-center rounded-full border transition ${active
+                          ? "border-2 border-neutral-950 p-0.5"
+                          : "border-neutral-300 group-hover:border-neutral-600"
+                          }`}
                       >
                         <span
                           className="h-full w-full rounded-full border border-black/10"
@@ -726,11 +721,10 @@ const ProductDetailPage = () => {
                       type="button"
                       onClick={() => isAvailable && setSelectedSize(size)}
                       disabled={!isAvailable}
-                      className={`h-10 min-w-11 rounded-lg px-3.5 text-xs font-semibold transition ${
-                        active
-                          ? "border-2 border-neutral-950 bg-white text-neutral-950 shadow-2xs"
-                          : "border border-neutral-300 bg-white text-neutral-700 hover:border-neutral-700"
-                      } ${!isAvailable ? "cursor-not-allowed line-through opacity-40" : ""}`}
+                      className={`h-10 min-w-11 rounded-lg px-3.5 text-xs font-semibold transition ${active
+                        ? "border-2 border-neutral-950 bg-white text-neutral-950 shadow-2xs"
+                        : "border border-neutral-300 bg-white text-neutral-700 hover:border-neutral-700"
+                        } ${!isAvailable ? "cursor-not-allowed line-through opacity-40" : ""}`}
                     >
                       {size}
                     </button>
@@ -767,11 +761,10 @@ const ProductDetailPage = () => {
                 type="button"
                 onClick={handleAddToCart}
                 disabled={isOutOfStock}
-                className={`inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-full px-6 text-xs font-semibold uppercase tracking-[0.12em] text-white transition ${
-                  isOutOfStock
-                    ? "cursor-not-allowed bg-neutral-400"
-                    : "bg-neutral-950 hover:bg-neutral-800"
-                }`}
+                className={`inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-full px-6 text-xs font-semibold uppercase tracking-[0.12em] text-white transition ${isOutOfStock
+                  ? "cursor-not-allowed bg-neutral-400"
+                  : "bg-neutral-950 hover:bg-neutral-800"
+                  }`}
               >
                 <ShoppingBag className="h-4 w-4" />
                 <span>{isOutOfStock ? "HẾT HÀNG" : "THÊM VÀO GIỎ HÀNG"}</span>
@@ -781,11 +774,10 @@ const ProductDetailPage = () => {
                 type="button"
                 onClick={handleBuyNow}
                 disabled={isOutOfStock}
-                className={`inline-flex h-11 items-center justify-center rounded-full border px-6 text-xs font-semibold uppercase tracking-[0.12em] transition ${
-                  isOutOfStock
-                    ? "cursor-not-allowed border-neutral-300 bg-neutral-100 text-neutral-400"
-                    : "border-neutral-900 bg-white text-neutral-950 hover:bg-neutral-950 hover:text-white"
-                }`}
+                className={`inline-flex h-11 items-center justify-center rounded-full border px-6 text-xs font-semibold uppercase tracking-[0.12em] transition ${isOutOfStock
+                  ? "cursor-not-allowed border-neutral-300 bg-neutral-100 text-neutral-400"
+                  : "border-neutral-900 bg-white text-neutral-950 hover:bg-neutral-950 hover:text-white"
+                  }`}
               >
                 MUA NGAY
               </button>
@@ -966,11 +958,10 @@ const ProductDetailPage = () => {
                           aria-label={`${star} sao`}
                         >
                           <Star
-                            className={`h-6 w-6 ${
-                              star <= reviewRating
-                                ? "fill-amber-400 text-amber-400"
-                                : "fill-neutral-200 text-neutral-200"
-                            }`}
+                            className={`h-6 w-6 ${star <= reviewRating
+                              ? "fill-amber-400 text-amber-400"
+                              : "fill-neutral-200 text-neutral-200"
+                              }`}
                           />
                         </button>
                       ))}

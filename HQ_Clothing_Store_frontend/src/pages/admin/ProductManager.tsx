@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { toast } from 'react-toastify';
+import { confirmDialog } from '../../utils/notify';
 import { FiEdit, FiTrash2, FiSearch, FiX, FiBox, FiMenu } from 'react-icons/fi';
 import AdminSidebar from '../../components/AdminSidebar';
 import ProductModal from '../../components/ProductModal';
@@ -151,7 +152,7 @@ const ProductManager = () => {
       closeModal();
     } catch (error: any) {
       const errorMsg = error.response?.data?.message || error.message || 'Lỗi không xác định';
-      toast.error(`❌ Lỗi: ${errorMsg}`);
+      toast.error(`Lỗi: ${errorMsg}`);
       throw error;
     } finally {
       setSaving(false);
@@ -159,7 +160,14 @@ const ProductManager = () => {
   };
 
   const handleDelete = async (id: number, name: string) => {
-    if (!window.confirm(`Bạn có chắc chắn muốn xóa sản phẩm "${name}"?`)) return;
+    const confirmed = await confirmDialog({
+      title: 'Xóa sản phẩm',
+      message: `Bạn có chắc chắn muốn xóa sản phẩm "${name}"?`,
+      confirmText: 'Xác nhận xóa',
+      cancelText: 'Hủy',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
 
     try {
       await productApi.delete(id);

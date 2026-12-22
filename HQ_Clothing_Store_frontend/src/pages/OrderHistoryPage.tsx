@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import axios from "axios";
+import { toast } from "react-toastify";
+import { confirmDialog } from "../utils/notify";
 import {
   ArrowLeft,
   ArrowRight,
@@ -245,20 +247,27 @@ const OrderHistoryPage: React.FC = () => {
         },
       });
     } catch (err: unknown) {
-      alert(extractApiErrorMessage(err, "Không thể tải thông tin thanh toán"));
+      toast.error(extractApiErrorMessage(err, "Không thể tải thông tin thanh toán"));
     }
   };
 
   const handleCancelOrder = async (orderId: number) => {
-    if (!window.confirm("Bạn có chắc chắn muốn hủy đơn hàng này không?")) return;
+    const confirmed = await confirmDialog({
+      title: "Hủy đơn hàng",
+      message: "Bạn có chắc chắn muốn hủy đơn hàng này không?",
+      confirmText: "Xác nhận hủy",
+      cancelText: "Giữ lại",
+      variant: "danger",
+    });
+    if (!confirmed) return;
     try {
       await axios.put(`${API_BASE}/orders/${orderId}/cancel`);
       setOrders((prev) =>
         prev.map((o) => (o.id === orderId ? { ...o, status: "Cancel" } : o))
       );
-      alert("Đã hủy đơn hàng thành công!");
+      toast.success("Đã hủy đơn hàng thành công!");
     } catch (err: unknown) {
-      alert(extractApiErrorMessage(err, "Không thể hủy đơn hàng."));
+      toast.error(extractApiErrorMessage(err, "Không thể hủy đơn hàng."));
     }
   };
 

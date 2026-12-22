@@ -53,14 +53,14 @@ const NewsModal: React.FC<NewsModalProps> = ({
       
       if (!validationResult.success) {
         setErrors({ [validationResult.field || 'general']: validationResult.message || 'Lỗi không xác định' });
-        toast.error(`❌ ${validationResult.message}`);
+        toast.error(validationResult.message);
         return;
       }
 
       setErrors({});
       await onSave();
-    } catch (error: any) {
-      toast.error('❌ Lỗi validate dữ liệu');
+    } catch {
+      toast.error('Lỗi kiểm tra dữ liệu');
     }
   };
 

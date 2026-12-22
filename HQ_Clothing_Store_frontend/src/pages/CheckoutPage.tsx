@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import axios from "axios";
+import { toast } from "react-toastify";
 import {
   ArrowRight,
   Banknote,
@@ -196,13 +197,13 @@ const CheckoutPage = () => {
     if (isSubmitting) return;
 
     if (!checkoutData || checkoutData.items.length === 0) {
-      alert("Không có sản phẩm nào để thanh toán.");
+      toast.warning("Không có sản phẩm nào để thanh toán.");
       return;
     }
 
     const validation = checkoutController.validateCheckout(form);
     if (!validation.success) {
-      alert(validation.message);
+      toast.warning(validation.message);
       return;
     }
 
@@ -269,8 +270,8 @@ const CheckoutPage = () => {
           },
         });
       } else {
-        alert(
-          `Đã tạo đơn hàng thành công! Mã đơn: ${savedOrder.orderCode}. Cảm ơn bạn.`
+        toast.success(
+          `Đã tạo đơn hàng #${savedOrder.orderCode} thành công!`
         );
         navigate("/home");
       }
@@ -279,7 +280,7 @@ const CheckoutPage = () => {
       const message = axios.isAxiosError(error)
         ? (error.response?.data as { message?: string } | undefined)?.message
         : undefined;
-      alert(message || "Không thể tạo đơn hàng. Vui lòng thử lại sau!");
+      toast.error(message || "Không thể tạo đơn hàng. Vui lòng thử lại sau!");
     } finally {
       setIsSubmitting(false);
     }

@@ -111,7 +111,7 @@ const ProductCard: React.FC<ProductCardProps> = ({
     
     const userId = getUserId();
     if (!userId) {
-      alert("Vui lòng đăng nhập để thêm vào yêu thích!");
+      toast.info("Vui lòng đăng nhập để thêm vào yêu thích!");
       navigate("/auth");
       return;
     }
@@ -142,24 +142,24 @@ const ProductCard: React.FC<ProductCardProps> = ({
     e.stopPropagation();
     const auth = sessionStorage.getItem("auth");
     if (!auth) {
-      alert("Vui lòng đăng nhập để thực hiện mua sắm tại H&Q Store!");
+      toast.info("Vui lòng đăng nhập để thực hiện mua sắm tại H&Q Store!");
       navigate("/auth");
       return;
     }
 
     if (!variantToAdd) {
-      alert("Vui lòng chọn đầy đủ màu sắc và kích thước!");
+      toast.warning("Vui lòng chọn đầy đủ màu sắc và kích thước!");
       return;
     }
 
     if (!variantToAdd.id) {
-      alert("Lỗi: Không tìm thấy ID của sản phẩm!");
+      toast.error("Không tìm thấy mã phân loại của sản phẩm!");
       return;
     }
 
     const currentStock = variantToAdd.stockQuantity ?? (variantToAdd as any).stock_quantity;
     if (Number(currentStock) <= 0) {
-      alert("Sản phẩm này hiện đã hết hàng!");
+      toast.warning("Sản phẩm này hiện đã hết hàng!");
       return;
     }
 

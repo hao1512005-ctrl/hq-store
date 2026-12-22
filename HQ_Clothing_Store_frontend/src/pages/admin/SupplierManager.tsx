@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
+import { confirmDialog } from '../../utils/notify';
 import { Search, Package, Edit2, Trash2, Phone, MapPin } from 'lucide-react';
 import { FiMenu, FiX } from 'react-icons/fi';
 import AdminSidebar from '../../components/AdminSidebar';
@@ -94,25 +95,32 @@ const SupplierManager = () => {
         // Add new
         const newSupplier = await supplierApi.create(formData);
         setSuppliers(prev => [...prev, newSupplier]);
-        toast.success(' Thêm nhà cung cấp thành công!');
+        toast.success('Thêm nhà cung cấp thành công!');
       }
       setIsModalOpen(false);
     } catch (error) {
       console.error('Lỗi khi lưu nhà cung cấp', error);
-      toast.error('❌ Lỗi: ' + (error instanceof Error ? error.message : 'Không thể lưu'));
+      toast.error('Lỗi: ' + (error instanceof Error ? error.message : 'Không thể lưu'));
     }
   };
 
   // Handle delete
   const handleDelete = async (id: number) => {
-    if (window.confirm('Bạn có chắc muốn xóa nhà cung cấp này?')) {
+    const confirmed = await confirmDialog({
+      title: 'Xóa nhà cung cấp',
+      message: 'Bạn có chắc muốn xóa nhà cung cấp này?',
+      confirmText: 'Xác nhận xóa',
+      cancelText: 'Hủy',
+      variant: 'danger',
+    });
+    if (confirmed) {
       try {
         await supplierApi.delete(id);
         setSuppliers(prev => prev.filter(s => s.id !== id));
         toast.success('Xóa nhà cung cấp thành công!');
       } catch (error) {
         console.error('Lỗi khi xóa nhà cung cấp', error);
-        toast.error('❌ Lỗi: ' + (error instanceof Error ? error.message : 'Không thể xóa'));
+        toast.error('Lỗi: ' + (error instanceof Error ? error.message : 'Không thể xóa'));
       }
     }
   };
