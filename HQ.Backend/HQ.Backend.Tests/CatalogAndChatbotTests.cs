@@ -101,4 +101,11 @@ public class CatalogAndChatbotTests
         Assert.False(string.IsNullOrWhiteSpace(loaded));
         Assert.Contains("H&Q Store", loaded, StringComparison.OrdinalIgnoreCase);
     }
+
+    [Fact]
+    public void ChatbotController_UsesSupportedGeminiModelByDefault()
+    {
+        var url = ChatbotController.GetGeminiUrl("test-key");
+        Assert.Contains("/models/gemini-3.5-flash-lite:generateContent", url);
+    }
 }

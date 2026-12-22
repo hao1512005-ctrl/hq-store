@@ -18,8 +18,14 @@ namespace HQ.Backend.Controllers
             return Environment.GetEnvironmentVariable("GEMINI_API_KEY")?.Trim() ?? string.Empty;
         }
 
-        private static string GetGeminiUrl(string apiKey) =>
-            $"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={Uri.EscapeDataString(apiKey)}";
+        private static string GetGeminiModel()
+        {
+            var configured = Environment.GetEnvironmentVariable("GEMINI_MODEL")?.Trim();
+            return string.IsNullOrWhiteSpace(configured) ? "gemini-3.5-flash-lite" : configured;
+        }
+
+        internal static string GetGeminiUrl(string apiKey) =>
+            $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(GetGeminiModel())}:generateContent?key={Uri.EscapeDataString(apiKey)}";
         private static string _trainingData = LoadTrainingData();
         private static List<string> _conversationHistory = new List<string>();
         private const int MaxHistoryEntries = 10;

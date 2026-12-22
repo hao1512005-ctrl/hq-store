@@ -12,6 +12,12 @@ namespace HQ.Backend.Controllers
     [ApiController]
     public class PromotionsController : ControllerBase
     {
+        private static readonly NumberFormatInfo ViNumberFormat = new()
+        {
+            NumberGroupSeparator = ".",
+            NumberDecimalSeparator = ","
+        };
+
         private readonly AppDbContext _context;
 
         public PromotionsController(AppDbContext context)
@@ -39,7 +45,6 @@ namespace HQ.Backend.Controllers
                 return Ok(promotions);
             }
 
-            var viCulture = CultureInfo.GetCultureInfo("vi-VN");
             var activePromotions = promotions.Select(p => new
             {
                 p.Id,
@@ -48,10 +53,10 @@ namespace HQ.Backend.Controllers
                 p.DiscountValue,
                 p.DiscountType,
                 DiscountText = string.Equals(p.DiscountType, "Percentage", StringComparison.OrdinalIgnoreCase)
-                    ? $"{p.DiscountValue:0.##}%"
-                    : $"{p.DiscountValue.ToString("N0", viCulture)}đ",
-                StartDate = p.StartDate.ToString("dd/MM/yyyy"),
-                EndDate = p.EndDate.ToString("dd/MM/yyyy"),
+                    ? $"{p.DiscountValue.ToString("0.##", CultureInfo.InvariantCulture)}%"
+                    : $"{p.DiscountValue.ToString("#,0", ViNumberFormat)}đ",
+                StartDate = p.StartDate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture),
+                EndDate = p.EndDate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture),
                 p.Status
             });
 
