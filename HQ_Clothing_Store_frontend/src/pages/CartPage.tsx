@@ -598,6 +598,17 @@ const CartPage = () => {
                                   aria-label={`Đổi màu cho ${item.productName}`}
                                   onChange={(event) => {
                                     const nextColor = event.target.value;
+                                    const enoughStockSameSize = itemVariants.find(
+                                      (v) =>
+                                        v.color === nextColor &&
+                                        v.size === item.size &&
+                                        v.stockQuantity >= item.quantity
+                                    );
+                                    const enoughStockForColor = itemVariants.find(
+                                      (v) =>
+                                        v.color === nextColor &&
+                                        v.stockQuantity >= item.quantity
+                                    );
                                     const sameSizeVariant = itemVariants.find(
                                       (v) =>
                                         v.color === nextColor &&
@@ -613,6 +624,8 @@ const CartPage = () => {
                                       (v) => v.color === nextColor
                                     );
                                     const chosen =
+                                      enoughStockSameSize ||
+                                      enoughStockForColor ||
                                       sameSizeVariant ||
                                       inStockForColor ||
                                       anyForColor;
@@ -673,7 +686,9 @@ const CartPage = () => {
                                       {variantOpt.size}
                                       {variantOpt.stockQuantity <= 0
                                         ? " (Hết hàng)"
-                                        : ""}
+                                        : variantOpt.stockQuantity < item.quantity
+                                          ? ` (Còn ${variantOpt.stockQuantity})`
+                                          : ""}
                                     </option>
                                   ))}
                                 </select>
