@@ -1,8 +1,12 @@
 import React from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
+  getPendingAppointmentsCount,
+} from "../utils/appointments";
+import {
   BarChart3,
   Building2,
+  Calendar,
   FileText,
   LayoutDashboard,
   LogOut,
@@ -10,6 +14,7 @@ import {
   Shirt,
   ShoppingBag,
   Tag,
+  User,
   Users,
 } from "lucide-react";
 
@@ -17,11 +22,13 @@ interface AdminSidebarProps {
   sidebarOpen: boolean;
   setSidebarOpen: (open: boolean) => void;
   pendingOrdersCount?: number;
+  pendingConsultationsCount?: number;
 }
 
 interface SidebarNavItem {
   label: string;
   path: string;
+  aliases?: string[];
   icon: React.ComponentType<{ className?: string }>;
   badge?: number;
 }
@@ -35,9 +42,12 @@ const AdminSidebar: React.FC<AdminSidebarProps> = ({
   sidebarOpen,
   setSidebarOpen,
   pendingOrdersCount,
+  pendingConsultationsCount,
 }) => {
   const navigate = useNavigate();
   const location = useLocation();
+  const consultationBadge =
+    pendingConsultationsCount ?? getPendingAppointmentsCount();
 
   const sections: SidebarSection[] = [
     {
@@ -52,10 +62,18 @@ const AdminSidebar: React.FC<AdminSidebarProps> = ({
         {
           label: "Đơn hàng",
           path: "/orders",
+          aliases: ["/admin/orders"],
           icon: ShoppingBag,
           badge: pendingOrdersCount,
         },
         { label: "Khách hàng", path: "/customers", icon: Users },
+        {
+          label: "Lịch tư vấn",
+          path: "/admin/consultations",
+          aliases: ["/admin/appointments"],
+          icon: Calendar,
+          badge: consultationBadge,
+        },
         { label: "Khuyến mãi", path: "/admin/promotions", icon: Tag },
       ],
     },
@@ -130,7 +148,9 @@ const AdminSidebar: React.FC<AdminSidebarProps> = ({
               <div className="space-y-1">
                 {section.items.map((item) => {
                   const Icon = item.icon;
-                  const isActive = location.pathname === item.path;
+                  const isActive =
+                    location.pathname === item.path ||
+                    (item.aliases?.includes(location.pathname) ?? false);
                   return (
                     <button
                       key={item.path}
@@ -171,8 +191,30 @@ const AdminSidebar: React.FC<AdminSidebarProps> = ({
           ))}
         </nav>
 
-        {/* Bottom Logout */}
-        <div className="border-t border-white/10 p-3">
+        {/* Bottom Account & Logout */}
+        <div className="space-y-1 border-t border-white/10 p-3">
+          <button
+            type="button"
+            onClick={() => handleNavigate("/admin/profile")}
+            title={!sidebarOpen ? "Tài khoản Admin" : undefined}
+            className={`flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+              location.pathname === "/admin/profile"
+                ? "bg-[#1E2336] text-white shadow-xs"
+                : "text-neutral-400 hover:bg-white/5 hover:text-white"
+            } ${!sidebarOpen ? "md:justify-center md:px-2" : ""}`}
+          >
+            <User
+              className={`h-4 w-4 shrink-0 ${
+                location.pathname === "/admin/profile"
+                  ? "text-indigo-300"
+                  : "text-neutral-400"
+              }`}
+            />
+            {sidebarOpen && (
+              <span className="text-[13px]">Tài khoản Admin</span>
+            )}
+          </button>
+
           <button
             type="button"
             onClick={() => navigate("/logout")}

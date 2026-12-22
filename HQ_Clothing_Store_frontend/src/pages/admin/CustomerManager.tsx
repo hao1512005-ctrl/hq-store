@@ -4,7 +4,6 @@ import axios from "axios";
 import { toast } from "react-toastify";
 import {
   ArrowRight,
-  Bell,
   ChevronLeft,
   ChevronRight,
   Crown,
@@ -22,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import AdminSidebar from "../../components/AdminSidebar";
+import AdminNotificationBell from "../../components/AdminNotificationBell";
 import CustomerModal from "../../components/CustomerModal";
 import { API_BASE } from "../../services/api";
 import { confirmDialog } from "../../utils/notify";
@@ -544,22 +544,13 @@ const CustomerManager = () => {
               </span>
             </div>
 
-            <button
-              type="button"
-              onClick={() => navigate("/orders")}
-              title="Đơn hàng chờ xử lý"
-              aria-label="Đơn hàng chờ xử lý"
-              className="relative inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-[#EAE8E3] bg-white text-neutral-700 transition hover:border-[#141414]"
-            >
-              <Bell className="h-4 w-4" />
-              {kpiStats.pendingOrdersCount > 0 && (
-                <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-amber-500" />
-              )}
-            </button>
+            <AdminNotificationBell
+              pendingOrdersCount={kpiStats.pendingOrdersCount}
+            />
 
             <button
               type="button"
-              onClick={() => navigate("/profile")}
+              onClick={() => navigate("/admin/profile")}
               title="Tài khoản quản trị"
               className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-linear-to-br from-indigo-500 to-violet-600 text-xs font-bold text-white shadow-xs transition hover:opacity-90"
             >

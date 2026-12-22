@@ -1,10 +1,14 @@
-import React, { useState } from 'react';
-import { FiX } from 'react-icons/fi';
-import { toast } from 'react-toastify';
-import type { NewsManagerItem } from '../services/api';
-import { newsController } from '../services/controller';
+import { useMemo, useState } from "react";
+import { ChevronDown, FileText, Pencil, X } from "lucide-react";
+import { toast } from "react-toastify";
+import type { NewsManagerItem } from "../services/api";
+import { newsController } from "../services/controller";
+import {
+  getSafeProductImage,
+  handleProductImageError,
+} from "../utils/imageFallback";
 
-interface NewsFormData {
+export interface NewsFormData {
   title: string;
   category: string;
   description: string;
@@ -19,40 +23,58 @@ interface NewsModalProps {
   formData: NewsFormData;
   onClose: () => void;
   onFormChange: (field: string, value: string) => void;
-  onSave: () => void;
+  onSave: () => Promise<void> | void;
   isSaving?: boolean;
 }
 
-const NewsModal: React.FC<NewsModalProps> = ({
-  isOpen,
+const DEFAULT_CATEGORIES = [
+  "Tin tức",
+  "Lifestyle",
+  "Editorial",
+  "Sự kiện",
+  "Bộ sưu tập",
+  "Thời trang",
+];
+
+const NewsModalContent = ({
   editingNews,
   formData,
   onClose,
   onFormChange,
   onSave,
   isSaving = false,
-}) => {
+}: Omit<NewsModalProps, "isOpen">) => {
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [isPublished, setIsPublished] = useState(true);
+
+  const categoryOptions = useMemo(() => {
+    const current = formData.category?.trim();
+    if (current && !DEFAULT_CATEGORIES.includes(current)) {
+      return [current, ...DEFAULT_CATEGORIES];
+    }
+    return DEFAULT_CATEGORIES;
+  }, [formData.category]);
 
   const handleInputChange = (field: string, value: string) => {
     onFormChange(field, value);
-    // Clear error when user starts typing
     if (errors[field]) {
-      setErrors(prev => {
-        const newErrors = { ...prev };
-        delete newErrors[field];
-        return newErrors;
+      setErrors((prev) => {
+        const next = { ...prev };
+        delete next[field];
+        return next;
       });
     }
   };
 
   const handleModalSave = async () => {
     try {
-      // Validate with newsController
       const validationResult = newsController.validateNews(formData);
-      
+
       if (!validationResult.success) {
-        setErrors({ [validationResult.field || 'general']: validationResult.message || 'Lỗi không xác định' });
+        setErrors({
+          [validationResult.field || "general"]:
+            validationResult.message || "Lỗi không xác định",
+        });
         toast.error(validationResult.message);
         return;
       }
@@ -60,79 +82,278 @@ const NewsModal: React.FC<NewsModalProps> = ({
       setErrors({});
       await onSave();
     } catch {
-      toast.error('Lỗi kiểm tra dữ liệu');
+      toast.error("Lỗi kiểm tra dữ liệu");
     }
   };
 
-  if (!isOpen) return null;
-
   return (
-    <>
-      {/* Modal */}
-      <div className="fixed inset-0 flex items-center justify-center z-50 pointer-events-none px-4">
-        <div className="bg-white rounded-lg shadow-2xl w-full max-w-[24rem] max-h-[90vh] overflow-hidden pointer-events-auto flex flex-col">
-          {/* Header */}
-          <div className="bg-linear-to-r from-blue-600 to-blue-700 px-6 py-4 flex items-center justify-between">
-            <h2 className="text-lg font-bold text-white">
-              {editingNews ? 'Chỉnh sửa tin tức' : 'Thêm tin tức mới'}
+    <div
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs"
+      onClick={() => !isSaving && onClose()}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="flex max-h-[92vh] w-full max-w-[500px] flex-col overflow-hidden rounded-2xl border border-[#EAE8E3] bg-white shadow-2xl"
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-[#EAE8E3] px-6 py-4">
+          <div className="flex items-center gap-2.5">
+            {editingNews ? (
+              <Pencil className="h-4 w-4 text-[#141414]" />
+            ) : (
+              <FileText className="h-4 w-4 text-[#141414]" />
+            )}
+            <h2 className="text-[15px] font-bold text-[#141414]">
+              {editingNews ? "Chỉnh sửa tin tức" : "Thêm tin tức mới"}
             </h2>
-            <button onClick={onClose} disabled={isSaving} className="p-1 hover:bg-blue-500 rounded text-white">
-              <FiX size={20} />
-            </button>
+          </div>
+          <button
+            type="button"
+            disabled={isSaving}
+            onClick={onClose}
+            aria-label="Đóng"
+            className="cursor-pointer rounded-full p-1 text-neutral-400 transition hover:bg-neutral-100 hover:text-[#141414] disabled:opacity-40"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Form Body */}
+        <div className="flex-1 space-y-4 overflow-y-auto px-6 pb-4 pt-5">
+          {/* Title */}
+          <div>
+            <label className="block text-[10px] font-bold uppercase tracking-[0.08em] text-neutral-500">
+              TIÊU ĐỀ <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="text"
+              placeholder="Nhập tiêu đề bài viết..."
+              value={formData.title}
+              onChange={(e) => handleInputChange("title", e.target.value)}
+              className={`mt-1.5 w-full rounded-xl border bg-[#F5F4F0] px-3.5 py-2.5 text-[13px] font-medium text-[#141414] placeholder:font-normal placeholder:text-neutral-400 outline-none transition focus:bg-white ${
+                errors.title
+                  ? "border-red-400 focus:border-red-500"
+                  : "border-[#EAE8E3] focus:border-[#141414]"
+              }`}
+            />
+            {errors.title && (
+              <p className="mt-1 text-[11px] font-medium text-red-600">
+                {errors.title}
+              </p>
+            )}
           </div>
 
-          {/* Content */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-3">
+          {/* Category & Publish Date */}
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <div>
-              <label className="text-xs font-semibold text-gray-700">Tiêu đề *</label>
-              <input type="text" placeholder="Tiêu đề" value={formData.title} onChange={(e) => handleInputChange('title', e.target.value)} className={`w-full px-2 py-1.5 border-2 rounded text-sm focus:outline-none ${errors.title ? 'border-red-500' : 'border-gray-300 focus:border-blue-600'}`} />
-              {errors.title && <p className="text-red-600 text-xs mt-0.5">{errors.title}</p>}
+              <label className="block text-[10px] font-bold uppercase tracking-[0.08em] text-neutral-500">
+                DANH MỤC <span className="text-red-500">*</span>
+              </label>
+              <div className="relative mt-1.5">
+                <select
+                  value={formData.category}
+                  onChange={(e) =>
+                    handleInputChange("category", e.target.value)
+                  }
+                  className={`w-full cursor-pointer appearance-none rounded-xl border bg-white py-2.5 pl-3.5 pr-9 text-[13px] font-medium text-[#141414] outline-none transition ${
+                    errors.category
+                      ? "border-red-400 focus:border-red-500"
+                      : "border-[#EAE8E3] focus:border-[#141414]"
+                  }`}
+                >
+                  {categoryOptions.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
+              </div>
+              {errors.category && (
+                <p className="mt-1 text-[11px] font-medium text-red-600">
+                  {errors.category}
+                </p>
+              )}
             </div>
 
             <div>
-              <label className="text-xs font-semibold text-gray-700">Danh mục *</label>
-              <input type="text" placeholder="Danh mục" value={formData.category} onChange={(e) => handleInputChange('category', e.target.value)} className={`w-full px-2 py-1.5 border-2 rounded text-sm focus:outline-none ${errors.category ? 'border-red-500' : 'border-gray-300 focus:border-blue-600'}`} />
-              {errors.category && <p className="text-red-600 text-xs mt-0.5">{errors.category}</p>}
-            </div>
-
-            <div>
-              <label className="text-xs font-semibold text-gray-700">Mô tả ngắn *</label>
-              <textarea placeholder="Mô tả" value={formData.description} onChange={(e) => handleInputChange('description', e.target.value)} rows={2} className={`w-full px-2 py-1.5 border-2 rounded text-sm focus:outline-none resize-none ${errors.description ? 'border-red-500' : 'border-gray-300 focus:border-blue-600'}`} />
-              {errors.description && <p className="text-red-600 text-xs mt-0.5">{errors.description}</p>}
-            </div>
-
-            <div>
-              <label className="text-xs font-semibold text-gray-700">Nội dung *</label>
-              <textarea placeholder="Nội dung chi tiết" value={formData.content} onChange={(e) => handleInputChange('content', e.target.value)} rows={2} className={`w-full px-2 py-1.5 border-2 rounded text-sm focus:outline-none resize-none ${errors.content ? 'border-red-500' : 'border-gray-300 focus:border-blue-600'}`} />
-              {errors.content && <p className="text-red-600 text-xs mt-0.5">{errors.content}</p>}
-            </div>
-
-            <div>
-              <label className="text-xs font-semibold text-gray-700">URL Ảnh</label>
-              <input type="text" placeholder="Link ảnh" value={formData.imgUrl} onChange={(e) => handleInputChange('imgUrl', e.target.value)} className={`w-full px-2 py-1.5 border-2 rounded text-sm focus:outline-none ${errors.imgUrl ? 'border-red-500' : 'border-gray-300 focus:border-blue-600'}`} />
-              {errors.imgUrl && <p className="text-red-600 text-xs mt-0.5">{errors.imgUrl}</p>}
-            </div>
-
-            <div>
-              <label className="text-xs font-semibold text-gray-700">Ngày đăng *</label>
-              <input type="date" value={formData.publishDate} onChange={(e) => handleInputChange('publishDate', e.target.value)} className={`w-full px-2 py-1.5 border-2 rounded text-sm focus:outline-none ${errors.publishDate ? 'border-red-500' : 'border-gray-300 focus:border-blue-600'}`} />
-              {errors.publishDate && <p className="text-red-600 text-xs mt-0.5">{errors.publishDate}</p>}
+              <label className="block text-[10px] font-bold uppercase tracking-[0.08em] text-neutral-500">
+                NGÀY ĐĂNG <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="date"
+                value={formData.publishDate}
+                onChange={(e) =>
+                  handleInputChange("publishDate", e.target.value)
+                }
+                className={`mt-1.5 w-full rounded-xl border bg-white px-3.5 py-2.5 text-[13px] text-[#141414] outline-none transition ${
+                  errors.publishDate
+                    ? "border-red-400 focus:border-red-500"
+                    : "border-[#EAE8E3] focus:border-[#141414]"
+                }`}
+              />
+              {errors.publishDate && (
+                <p className="mt-1 text-[11px] font-medium text-red-600">
+                  {errors.publishDate}
+                </p>
+              )}
             </div>
           </div>
 
-          {/* Footer */}
-          <div className="flex gap-2 px-4 py-2.5 bg-gray-100 border-t">
-            <button onClick={onClose} disabled={isSaving} className="flex-1 px-2 py-1.5 bg-gray-400 hover:bg-gray-500 text-white rounded font-semibold text-sm">
-              Hủy
+          {/* Short Description */}
+          <div>
+            <label className="block text-[10px] font-bold uppercase tracking-[0.08em] text-neutral-500">
+              MÔ TẢ NGẮN <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="text"
+              placeholder="Mô tả ngắn gọn nội dung bài viết..."
+              value={formData.description}
+              onChange={(e) => handleInputChange("description", e.target.value)}
+              className={`mt-1.5 w-full rounded-xl border bg-[#F5F4F0] px-3.5 py-2.5 text-[13px] text-[#141414] placeholder:text-neutral-400 outline-none transition focus:bg-white ${
+                errors.description
+                  ? "border-red-400 focus:border-red-500"
+                  : "border-[#EAE8E3] focus:border-[#141414]"
+              }`}
+            />
+            {errors.description && (
+              <p className="mt-1 text-[11px] font-medium text-red-600">
+                {errors.description}
+              </p>
+            )}
+          </div>
+
+          {/* Full Content */}
+          <div>
+            <label className="block text-[10px] font-bold uppercase tracking-[0.08em] text-neutral-500">
+              NỘI DUNG CHI TIẾT <span className="text-red-500">*</span>
+            </label>
+            <textarea
+              placeholder="Nhập nội dung chi tiết bài viết tại đây..."
+              value={formData.content}
+              onChange={(e) => handleInputChange("content", e.target.value)}
+              rows={3}
+              className={`mt-1.5 w-full resize-y rounded-xl border bg-[#F5F4F0] px-3.5 py-2.5 text-[13px] leading-relaxed text-[#141414] placeholder:text-neutral-400 outline-none transition focus:bg-white ${
+                errors.content
+                  ? "border-red-400 focus:border-red-500"
+                  : "border-[#EAE8E3] focus:border-[#141414]"
+              }`}
+            />
+            {errors.content && (
+              <p className="mt-1 text-[11px] font-medium text-red-600">
+                {errors.content}
+              </p>
+            )}
+          </div>
+
+          {/* Cover Image URL + Inline Preview Thumbnail */}
+          <div>
+            <label className="block text-[10px] font-bold uppercase tracking-[0.08em] text-neutral-500">
+              URL ẢNH ĐẠI DIỆN
+            </label>
+            <div
+              className={`mt-1.5 flex items-center gap-2.5 rounded-xl border bg-[#F5F4F0] px-3 py-2 transition focus-within:bg-white ${
+                errors.imgUrl
+                  ? "border-red-400 focus-within:border-red-500"
+                  : "border-[#EAE8E3] focus-within:border-[#141414]"
+              }`}
+            >
+              {formData.imgUrl.trim() && (
+                <img
+                  src={getSafeProductImage(formData.imgUrl)}
+                  alt="Xem trước ảnh bài viết"
+                  onError={handleProductImageError}
+                  className="h-8 w-8 shrink-0 rounded-lg border border-[#EAE8E3] bg-white object-cover"
+                />
+              )}
+              <input
+                type="text"
+                placeholder="Dán link ảnh bìa bài viết..."
+                value={formData.imgUrl}
+                onChange={(e) => handleInputChange("imgUrl", e.target.value)}
+                className="w-full min-w-0 bg-transparent py-0.5 text-[13px] text-[#141414] placeholder:text-neutral-400 outline-none"
+              />
+            </div>
+            {errors.imgUrl && (
+              <p className="mt-1 text-[11px] font-medium text-red-600">
+                {errors.imgUrl}
+              </p>
+            )}
+          </div>
+
+          {/* Publish Status Switch */}
+          <div className="flex items-center gap-3 pt-1">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={isPublished}
+              onClick={() => setIsPublished((prev) => !prev)}
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors ${
+                isPublished ? "bg-emerald-500" : "bg-neutral-300"
+              }`}
+            >
+              <span
+                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-xs transition-transform ${
+                  isPublished ? "translate-x-5" : "translate-x-0"
+                }`}
+              />
             </button>
-            <button onClick={handleModalSave} disabled={isSaving} className="flex-1 px-2 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded font-semibold text-sm">
-              {isSaving ? 'Lưu...' : 'Lưu'}
-            </button>
+            <div
+              onClick={() => setIsPublished((prev) => !prev)}
+              className="cursor-pointer select-none"
+            >
+              <p className="text-[13px] font-bold text-[#141414]">
+                {editingNews
+                  ? isPublished
+                    ? "Đã xuất bản"
+                    : "Tạm ẩn bài viết"
+                  : "Xuất bản ngay"}
+              </p>
+              {!editingNews && (
+                <p className="text-[11px] text-neutral-400">
+                  Hiển thị trên website ngay khi lưu
+                </p>
+              )}
+            </div>
           </div>
         </div>
+
+        {/* Footer */}
+        <div className="flex items-center justify-end gap-2.5 px-6 pb-5 pt-2">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={isSaving}
+            className="cursor-pointer rounded-xl border border-[#EAE8E3] bg-white px-5 py-2.5 text-xs font-bold text-[#141414] transition hover:border-[#141414] disabled:opacity-50"
+          >
+            Hủy
+          </button>
+          <button
+            type="button"
+            onClick={handleModalSave}
+            disabled={isSaving}
+            className="cursor-pointer rounded-xl bg-[#141414] px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-black disabled:opacity-50"
+          >
+            {isSaving
+              ? "Đang lưu..."
+              : editingNews
+                ? "Lưu thay đổi"
+                : "Đăng bài viết"}
+          </button>
+        </div>
       </div>
-    </>
+    </div>
   );
+};
+
+const NewsModal = ({ isOpen, ...rest }: NewsModalProps) => {
+  if (!isOpen) return null;
+  const modalKey = rest.editingNews
+    ? `edit-news-${rest.editingNews.id}`
+    : "create-news";
+  return <NewsModalContent key={modalKey} {...rest} />;
 };
 
 export default NewsModal;

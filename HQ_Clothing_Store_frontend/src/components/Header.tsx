@@ -699,7 +699,17 @@ const Header = () => {
                     type="button"
                     onClick={() => {
                       setIsDropdownOpen(false);
-                      navigate("/profile");
+                      try {
+                        const raw = sessionStorage.getItem("auth");
+                        const parsed = raw
+                          ? (JSON.parse(raw) as { user?: { role?: string } })
+                          : null;
+                        const isAdmin =
+                          parsed?.user?.role?.toLowerCase() === "admin";
+                        navigate(isAdmin ? "/admin/profile" : "/profile");
+                      } catch {
+                        navigate("/profile");
+                      }
                     }}
                     className="w-full px-5 py-2.5 text-left text-xs font-semibold text-neutral-800 transition hover:bg-neutral-50"
                   >

@@ -1,13 +1,18 @@
-import React, { useState } from 'react';
-import { toast } from 'react-toastify';
-import type { Supplier } from '../services/api';
-import { supplierController } from '../services/controller';
+import { useState, type ChangeEvent } from "react";
+import { Building2, ChevronDown, Pencil, X } from "lucide-react";
+import { toast } from "react-toastify";
+import type { Supplier } from "../services/api";
+import { supplierController } from "../services/controller";
 
-interface SupplierFormData {
+export type SupplierPartnerType = "" | "warehouse" | "workshop";
+
+export interface SupplierFormData {
   id?: number;
   name: string;
   phone?: string;
   address?: string;
+  partnerType?: SupplierPartnerType;
+  note?: string;
 }
 
 interface SupplierModalProps {
@@ -19,44 +24,44 @@ interface SupplierModalProps {
   onSave: () => void;
 }
 
-const SupplierModal: React.FC<SupplierModalProps> = ({
+const SupplierModal = ({
   isOpen,
   editingSupplier,
   formData,
   onClose,
   onFormDataChange,
   onSave,
-}) => {
+}: SupplierModalProps) => {
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+  const handleInputChange = (
+    e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
+  ) => {
     const { name, value } = e.target;
     onFormDataChange({
       ...formData,
       [name]: value,
     });
-    // Clear error khi user bắt đầu nhập
     if (errors[name]) {
-      setErrors(prev => {
-        const newErrors = { ...prev };
-        delete newErrors[name];
-        return newErrors;
+      setErrors((prev) => {
+        const next = { ...prev };
+        delete next[name];
+        return next;
       });
     }
   };
 
   const handleModalSave = () => {
     const result = supplierController.validateSupplier(formData);
-    
+
     if (!result.success) {
-      // Set error with field name from controller
       if (result.field && result.message) {
         setErrors({ [result.field]: result.message });
         toast.error(result.message);
       }
       return;
     }
-    
+
     setErrors({});
     onSave();
   };
@@ -64,85 +69,172 @@ const SupplierModal: React.FC<SupplierModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 flex items-center justify-center z-50 pointer-events-none px-4">
-      <div className="bg-white rounded-lg shadow-2xl w-full max-w-[24rem] max-h-[90vh] overflow-hidden transform transition-transform duration-300 pointer-events-auto flex flex-col">
+    <div
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs"
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-[460px] overflow-hidden rounded-2xl border border-[#EAE8E3] bg-white shadow-2xl"
+      >
         {/* Header */}
-        <div className="bg-linear-to-r from-blue-600 to-blue-700 px-6 py-4">
-          <h2 className="text-lg font-bold text-white">
-            {editingSupplier ? 'Chỉnh sửa nhà cung cấp' : 'Thêm nhà cung cấp mới'}
-          </h2>
+        <div className="flex items-center justify-between border-b border-[#EAE8E3] px-6 py-4">
+          <div className="flex items-center gap-2.5">
+            {editingSupplier ? (
+              <Pencil className="h-4 w-4 text-[#141414]" />
+            ) : (
+              <Building2 className="h-4 w-4 text-[#141414]" />
+            )}
+            <h2 className="text-[15px] font-bold text-[#141414]">
+              {editingSupplier
+                ? "Chỉnh sửa nhà cung cấp"
+                : "Thêm nhà cung cấp mới"}
+            </h2>
+            {editingSupplier && (
+              <span className="rounded-md bg-[#F6EFE0] px-2 py-0.5 font-mono text-[11px] font-bold text-[#8B6B2E]">
+                #{String(editingSupplier.id).padStart(2, "0")}
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Đóng"
+            className="cursor-pointer rounded-full p-1 text-neutral-400 transition hover:bg-neutral-100 hover:text-[#141414]"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
 
-        {/* Content */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-3">
-          {/* Tên nhà cung cấp */}
+        {/* Body */}
+        <div className="space-y-4 px-6 pb-4 pt-5">
+          {/* Supplier Name */}
           <div>
-            <label className="text-xs font-semibold text-gray-700">Tên nhà cung cấp *</label>
+            <label className="block text-[10px] font-bold uppercase tracking-[0.08em] text-neutral-500">
+              TÊN NHÀ CUNG CẤP <span className="text-red-500">*</span>
+            </label>
             <input
               type="text"
               name="name"
-              placeholder="Tên nhà cung cấp *"
+              placeholder="Nhập tên nhà cung cấp..."
               value={formData.name}
               onChange={handleInputChange}
-              className={`w-full px-2 py-1.5 border-2 rounded text-sm focus:outline-none ${
-                errors.name ? 'border-red-500' : 'border-gray-300 focus:border-blue-600'
+              className={`mt-1.5 w-full rounded-xl border bg-[#F5F4F0] px-3.5 py-2.5 text-[13px] font-medium text-[#141414] placeholder:font-normal placeholder:text-neutral-400 outline-none transition focus:bg-white ${
+                errors.name
+                  ? "border-red-400 focus:border-red-500"
+                  : "border-[#EAE8E3] focus:border-[#141414]"
               }`}
             />
             {errors.name && (
-              <p className="text-red-600 text-xs mt-0.5">{errors.name}</p>
+              <p className="mt-1 text-[11px] font-medium text-red-600">
+                {errors.name}
+              </p>
             )}
           </div>
 
-          {/* Số điện thoại */}
+          {/* Phone */}
           <div>
-            <label className="text-xs font-semibold text-gray-700">Số điện thoại *</label>
+            <label className="block text-[10px] font-bold uppercase tracking-[0.08em] text-neutral-500">
+              SỐ ĐIỆN THOẠI <span className="text-red-500">*</span>
+            </label>
             <input
               type="tel"
               name="phone"
-              placeholder="Số điện thoại *"
-              value={formData.phone || ''}
+              placeholder="Nhập số điện thoại..."
+              value={formData.phone || ""}
               onChange={handleInputChange}
-              className={`w-full px-2 py-1.5 border-2 rounded text-sm focus:outline-none ${
-                errors.phone ? 'border-red-500' : 'border-gray-300 focus:border-blue-600'
+              className={`mt-1.5 w-full rounded-xl border bg-[#F5F4F0] px-3.5 py-2.5 text-[13px] font-medium text-[#141414] placeholder:font-normal placeholder:text-neutral-400 outline-none transition focus:bg-white ${
+                errors.phone
+                  ? "border-red-400 focus:border-red-500"
+                  : "border-[#EAE8E3] focus:border-[#141414]"
               }`}
             />
             {errors.phone && (
-              <p className="text-red-600 text-xs mt-0.5">{errors.phone}</p>
+              <p className="mt-1 text-[11px] font-medium text-red-600">
+                {errors.phone}
+              </p>
             )}
           </div>
 
-          {/* Địa chỉ */}
+          {/* Address */}
           <div>
-            <label className="text-xs font-semibold text-gray-700">Địa chỉ *</label>
+            <label className="block text-[10px] font-bold uppercase tracking-[0.08em] text-neutral-500">
+              ĐỊA CHỈ <span className="text-red-500">*</span>
+            </label>
             <textarea
               name="address"
-              placeholder="Địa chỉ *"
-              value={formData.address || ''}
+              placeholder="Nhập địa chỉ đầy đủ..."
+              value={formData.address || ""}
               onChange={handleInputChange}
-              rows={3}
-              className={`w-full px-2 py-1.5 border-2 rounded text-sm focus:outline-none resize-none ${
-                errors.address ? 'border-red-500' : 'border-gray-300 focus:border-blue-600'
+              rows={2}
+              className={`mt-1.5 w-full resize-y rounded-xl border bg-white px-3.5 py-2.5 text-[13px] text-[#141414] placeholder:text-neutral-400 outline-none transition ${
+                errors.address
+                  ? "border-red-400 focus:border-red-500"
+                  : "border-[#EAE8E3] focus:border-[#141414]"
               }`}
             />
             {errors.address && (
-              <p className="text-red-600 text-xs mt-0.5">{errors.address}</p>
+              <p className="mt-1 text-[11px] font-medium text-red-600">
+                {errors.address}
+              </p>
             )}
+          </div>
+
+          {/* Partner Type */}
+          <div>
+            <label className="block text-[10px] font-bold uppercase tracking-[0.08em] text-neutral-500">
+              LOẠI ĐỐI TÁC
+            </label>
+            <div className="relative mt-1.5">
+              <select
+                name="partnerType"
+                value={formData.partnerType || ""}
+                onChange={handleInputChange}
+                className="w-full cursor-pointer appearance-none rounded-xl border border-[#EAE8E3] bg-white py-2.5 pl-3.5 pr-9 text-[13px] font-medium text-[#141414] outline-none transition focus:border-[#141414]"
+              >
+                <option value="">
+                  Chọn loại đối tác (Tổng kho, Xưởng may...)
+                </option>
+                <option value="warehouse">Tổng kho</option>
+                <option value="workshop">Xưởng may</option>
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
+            </div>
+          </div>
+
+          {/* Note */}
+          <div>
+            <label className="block text-[10px] font-bold uppercase tracking-[0.08em] text-neutral-500">
+              GHI CHÚ (NẾU CÓ)
+            </label>
+            <input
+              type="text"
+              name="note"
+              placeholder="Nhập ghi chú thêm..."
+              value={formData.note || ""}
+              onChange={handleInputChange}
+              className="mt-1.5 w-full rounded-xl border border-[#EAE8E3] bg-[#F5F4F0] px-3.5 py-2.5 text-[13px] text-[#141414] placeholder:text-neutral-400 outline-none transition focus:border-[#141414] focus:bg-white"
+            />
           </div>
         </div>
 
         {/* Footer */}
-        <div className="flex gap-2 px-4 py-2.5 bg-gray-100 border-t border-gray-300">
+        <div className="flex items-center justify-end gap-2.5 px-6 pb-5 pt-2">
           <button
+            type="button"
             onClick={onClose}
-            className="flex-1 px-2 py-1.5 bg-gray-400 hover:bg-gray-500 text-white rounded font-semibold text-sm transition"
+            className="cursor-pointer rounded-xl border border-[#EAE8E3] bg-white px-5 py-2.5 text-xs font-bold text-[#141414] transition hover:border-[#141414]"
           >
             Hủy
           </button>
           <button
+            type="button"
             onClick={handleModalSave}
-            className="flex-1 px-2 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded font-semibold text-sm transition"
+            className="cursor-pointer rounded-xl bg-[#141414] px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-black"
           >
-            Lưu
+            {editingSupplier ? "Lưu thay đổi" : "Thêm nhà cung cấp"}
           </button>
         </div>
       </div>

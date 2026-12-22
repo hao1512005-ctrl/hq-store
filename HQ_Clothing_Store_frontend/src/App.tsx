@@ -31,8 +31,10 @@ import ProductManager from './pages/admin/ProductManager';
 import NewsManager from './pages/admin/NewsManager';
 import OrderManager from './pages/admin/OrderManager';
 import AdminDashboard from './pages/admin/AdminDashboard';
+import AdminProfile from './pages/admin/AdminProfile';
 import PromotionManager from './pages/admin/PromotionManager';
 import InventoryManager from './pages/admin/InventoryManager';
+import ConsultationManager from './pages/admin/ConsultationManager';
 import Statistics from './pages/admin/Statistics';
 import { API_BASE } from './services/api'; // Hãy điều chỉnh đường dẫn ../ cho đúng vị trí file
 import PromotionsPage from './pages/PromotionsPage';
@@ -83,8 +85,11 @@ function App() {
   const location = useLocation();
   
   const hideLayoutPaths = ["/auth", "/logout"];
+  const isAdminProfilePath =
+    location.pathname === "/profile" && isStoredAdminRole();
   const isHideLayout =
     hideLayoutPaths.includes(location.pathname) ||
+    isAdminProfilePath ||
     location.pathname.startsWith("/admin") ||
     location.pathname.startsWith("/customers") ||
     location.pathname.startsWith("/suppliers") ||
@@ -170,20 +175,24 @@ function App() {
           <Route path="/faq" element={<FAQPage />} />
           <Route path="/aboutus" element={<AboutUsPage />} />
           <Route path="/admin" element={<AdminRoute><AdminDashboard /></AdminRoute>} />
+          <Route path="/admin/profile" element={<AdminRoute><AdminProfile /></AdminRoute>} />
           <Route path="/customers" element={<AdminRoute><CustomerManager /></AdminRoute>} />
           <Route path="/suppliers" element={<AdminRoute><SupplierManager /></AdminRoute>} />
           <Route path="/orders" element={<AdminRoute><OrderManager /></AdminRoute>} />
+          <Route path="/admin/orders" element={<AdminRoute><OrderManager /></AdminRoute>} />
           <Route path="/admin/promotions" element={<AdminRoute><PromotionManager /></AdminRoute>} />
           <Route path="/admin/products" element={<AdminRoute><ProductManager /></AdminRoute>} />
           <Route path="/admin/news" element={<AdminRoute><NewsManager /></AdminRoute>} />
           <Route path="/admin/inventory" element={<AdminRoute><InventoryManager /></AdminRoute>} />
+          <Route path="/admin/consultations" element={<AdminRoute><ConsultationManager /></AdminRoute>} />
+          <Route path="/admin/appointments" element={<AdminRoute><ConsultationManager /></AdminRoute>} />
           <Route path="/reports" element={<AdminRoute><Statistics /></AdminRoute>} />
           <Route path="*" element={<div className="p-10 text-center text-2xl font-bold italic">404 - Không tìm thấy trang</div>} />
         </Routes>
       </div>
 
       {!isHideLayout && <Footer />}
-      <AIChatbot />
+      {!isHideLayout && <AIChatbot />}
     </div>
   );
 }

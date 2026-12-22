@@ -1,9 +1,27 @@
-import React, { useState, useEffect } from 'react';
-import { FiTrash2, FiPlus } from 'react-icons/fi';
-import { toast } from 'react-toastify';
-import { productController } from '../services/controller';
+import { useEffect, useState, type ChangeEvent, type MouseEvent } from "react";
+import {
+  ChevronDown,
+  PackagePlus,
+  Pencil,
+  Plus,
+  Trash2,
+  X,
+} from "lucide-react";
+import { toast } from "react-toastify";
+import {
+  productApi,
+  supplierApi,
+  type Category,
+  type Product,
+  type Supplier,
+} from "../services/api";
+import { productController } from "../services/controller";
+import {
+  getSafeProductImage,
+  handleProductImageError,
+} from "../utils/imageFallback";
 
-interface ProductFormData {
+export interface ProductFormData {
   name: string;
   brandText: string;
   description: string;
@@ -12,8 +30,8 @@ interface ProductFormData {
   supplierId: string;
 }
 
-interface Variant {
-  tempId?: string; // For temporary variants before save
+export interface ProductModalVariant {
+  tempId?: string;
   size: string;
   color: string;
   price: string;
@@ -25,137 +43,173 @@ interface ProductModalProps {
   isOpen: boolean;
   isEditing: boolean;
   formData: ProductFormData;
-  editingProduct?: any; // Product object when editing (contains variants)
+  editingProduct?: Product | null;
+  categories?: Category[];
+  suppliers?: Supplier[];
   onClose: () => void;
   onFormDataChange: (data: ProductFormData) => void;
-  onSave: (variants?: Variant[]) => Promise<void>;
+  onSave: (variants?: ProductModalVariant[]) => Promise<void>;
   loading?: boolean;
 }
 
-const EMPTY_VARIANT: Variant = {
-  size: '',
-  color: '',
-  price: '',
-  stock_quantity: '0',
-  sku: ''
+const EMPTY_VARIANT: ProductModalVariant = {
+  size: "",
+  color: "",
+  price: "",
+  stock_quantity: "",
+  sku: "",
 };
 
-const ProductModal: React.FC<ProductModalProps> = ({
-  isOpen,
+function buildInitialVariants(
+  isEditing: boolean,
+  editingProduct?: Product | null
+): ProductModalVariant[] {
+  if (!isEditing || !editingProduct?.variants) return [];
+  return editingProduct.variants.map((v, idx) => ({
+    tempId: `v-${v.id ?? idx}`,
+    size: v.size || "",
+    color: v.color || "",
+    price: v.price?.toString() || "",
+    stock_quantity: v.stockQuantity?.toString() || "0",
+    sku: v.sku || "",
+  }));
+}
+
+const ProductModalContent = ({
   isEditing,
   formData,
   editingProduct,
+  categories: externalCategories,
+  suppliers: externalSuppliers,
   onClose,
   onFormDataChange,
   onSave,
   loading = false,
-}) => {
+}: Omit<ProductModalProps, "isOpen">) => {
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [variants, setVariants] = useState<Variant[]>([]);
+  const [variants, setVariants] = useState<ProductModalVariant[]>(() =>
+    buildInitialVariants(isEditing, editingProduct)
+  );
   const [editingVariantId, setEditingVariantId] = useState<string | null>(null);
-  const [variantForm, setVariantForm] = useState<Variant>(EMPTY_VARIANT);
+  const [variantForm, setVariantForm] =
+    useState<ProductModalVariant>(EMPTY_VARIANT);
+  const [fetchedCategories, setFetchedCategories] = useState<Category[]>([]);
+  const [fetchedSuppliers, setFetchedSuppliers] = useState<Supplier[]>([]);
 
-  // Reset trạng thái khi modal mở/đóng
+  const categories = externalCategories ?? fetchedCategories;
+  const suppliers = externalSuppliers ?? fetchedSuppliers;
+
   useEffect(() => {
-    if (!isOpen) {
-      setVariants([]);
-      setErrors({});
-      setEditingVariantId(null);
-    } else if (isEditing && editingProduct?.variants) {
-      // Khi edit: load variants từ product hiện tại
-      const existingVariants = editingProduct.variants.map((v: any) => ({
-        tempId: `v-${v.id}`,
-        size: v.size || '',
-        color: v.color || '',
-        price: v.price?.toString() || '',
-        stock_quantity: v.stockQuantity?.toString() || '0',
-        sku: v.sku || ''
-      }));
-      setVariants(existingVariants);
-    } else if (isEditing && !editingProduct?.variants) {
-      // Nếu edit nhưng ko có variants, reset
-      setVariants([]);
-      setEditingVariantId(null);
+    let cancelled = false;
+    if (!externalCategories) {
+      productApi
+        .getCategories()
+        .then((data) => {
+          if (!cancelled) setFetchedCategories(Array.isArray(data) ? data : []);
+        })
+        .catch(() => {});
     }
-  }, [isOpen, isEditing, editingProduct]);
+    if (!externalSuppliers) {
+      supplierApi
+        .getAll()
+        .then((data) => {
+          if (!cancelled) setFetchedSuppliers(Array.isArray(data) ? data : []);
+        })
+        .catch(() => {});
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [externalCategories, externalSuppliers]);
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+  const handleInputChange = (
+    e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
+  ) => {
     const { name, value } = e.target;
     onFormDataChange({
       ...formData,
       [name]: value,
     });
-    // Clear error khi user bắt đầu nhập
     if (errors[name]) {
-      setErrors(prev => {
-        const newErrors = { ...prev };
-        delete newErrors[name];
-        return newErrors;
+      setErrors((prev) => {
+        const next = { ...prev };
+        delete next[name];
+        return next;
       });
     }
   };
 
-  const handleVariantInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleVariantInputChange = (e: ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
-    setVariantForm(prev => ({
+    setVariantForm((prev) => ({
       ...prev,
       [name]: value,
     }));
   };
 
-  // Load variant vào form để edit
-  const loadVariantToEdit = (variant: any) => {
+  const loadVariantToEdit = (variant: ProductModalVariant) => {
     setVariantForm(variant);
-    setEditingVariantId(variant.tempId || `v-${variant.id || ''}`);
+    setEditingVariantId(variant.tempId || null);
   };
 
-  // Cancel edit variant
   const cancelEditVariant = () => {
     setEditingVariantId(null);
     setVariantForm(EMPTY_VARIANT);
   };
 
-  // Add hoặc Update variant
   const addVariant = () => {
-    if (!variantForm.size.trim() || !variantForm.color.trim() || !variantForm.price.trim()) {
-      toast.error('Vui lòng điền đầy đủ Size, Màu, Giá');
+    if (
+      !variantForm.size.trim() ||
+      !variantForm.color.trim() ||
+      !variantForm.price.toString().trim()
+    ) {
+      toast.error("Vui lòng điền đầy đủ Size, Màu, Giá");
       return;
     }
 
+    const normalizedVariant: ProductModalVariant = {
+      ...variantForm,
+      size: variantForm.size.trim(),
+      color: variantForm.color.trim(),
+      stock_quantity: variantForm.stock_quantity.toString().trim() || "0",
+    };
+
     if (editingVariantId) {
-      // Update variant hiện tại
-      setVariants(variants.map(v => 
-        (v.tempId || '') === editingVariantId
-          ? { ...variantForm, tempId: editingVariantId }
-          : v
-      ));
+      setVariants((prev) =>
+        prev.map((v) =>
+          (v.tempId || "") === editingVariantId
+            ? { ...normalizedVariant, tempId: editingVariantId }
+            : v
+        )
+      );
       cancelEditVariant();
-      toast.success('Cập nhật phân loại thành công');
+      toast.success("Cập nhật phân loại thành công");
     } else {
-      // Add variant mới
-      const newVariant = {
-        ...variantForm,
-        tempId: `temp_${Date.now()}_${Math.random()}`
+      const newVariant: ProductModalVariant = {
+        ...normalizedVariant,
+        tempId: `temp_${Date.now()}_${Math.random()}`,
       };
-      setVariants([...variants, newVariant]);
+      setVariants((prev) => [...prev, newVariant]);
       setVariantForm(EMPTY_VARIANT);
-      toast.success('Thêm phân loại thành công');
+      toast.success("Thêm phân loại thành công");
     }
   };
 
-  const removeVariant = (tempId?: string) => {
-    // Nếu xóa variant đang edit, cancel edit
-    if (tempId === editingVariantId) {
+  const removeVariant = (
+    event: MouseEvent<HTMLButtonElement>,
+    tempId?: string
+  ) => {
+    event.stopPropagation();
+    if (tempId && tempId === editingVariantId) {
       cancelEditVariant();
     }
-    setVariants(variants.filter(v => v.tempId !== tempId));
-    toast.success('Xóa phân loại thành công');
+    setVariants((prev) => prev.filter((v) => v.tempId !== tempId));
+    toast.success("Xóa phân loại thành công");
   };
 
   const handleModalSave = async () => {
-    // Validate thông tin sản phẩm trước
     const result = productController.validateProduct(formData);
-    
+
     if (!result.success) {
       toast.error(result.message);
       if (result.field && result.message) {
@@ -164,251 +218,436 @@ const ProductModal: React.FC<ProductModalProps> = ({
       return;
     }
 
-    // Nếu là PRODUCT MỚI (không edit) -> Phải có ít nhất 1 variant
     if (!isEditing && variants.length === 0) {
-      toast.warning('Vui lòng thêm ít nhất 1 kích cỡ/màu/giá');
+      toast.warning("Vui lòng thêm ít nhất 1 kích cỡ/màu/giá");
       return;
     }
 
-    // Hợp lệ rồi, gọi API để lưu
     try {
       await onSave(variants);
+      setVariants([]);
       setErrors({});
       onClose();
-    } catch (error) {
-      // API đã xử lý error
+    } catch {
+      // API handler displays toast error
     }
   };
 
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 flex items-center justify-center z-50 pointer-events-none px-4">
-      <div className="bg-white rounded-lg shadow-2xl w-full max-w-4xl max-h-[90vh] overflow-hidden transform transition-transform duration-300 pointer-events-auto flex flex-col">
+    <div
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs"
+      onClick={() => !loading && onClose()}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="flex max-h-[92vh] w-full max-w-[780px] flex-col overflow-hidden rounded-2xl border border-[#EAE8E3] bg-white shadow-2xl"
+      >
         {/* Header */}
-        <div className="bg-linear-to-r from-blue-600 to-blue-700 px-6 py-3">
-          <h2 className="text-lg font-bold text-white">
-            {isEditing ? 'Chỉnh sửa sản phẩm' : 'Thêm sản phẩm'}
-          </h2>
+        <div className="flex items-center justify-between border-b border-[#EAE8E3] px-6 py-4">
+          <div className="flex items-center gap-2.5">
+            {isEditing ? (
+              <Pencil className="h-4 w-4 text-[#141414]" />
+            ) : (
+              <PackagePlus className="h-4 w-4 text-[#141414]" />
+            )}
+            <h2 className="text-[15px] font-bold text-[#141414]">
+              {isEditing ? "Chỉnh sửa sản phẩm" : "Thêm sản phẩm"}
+            </h2>
+            {isEditing && editingProduct && (
+              <span className="rounded-md bg-[#F6EFE0] px-2.5 py-0.5 text-[11px] font-bold text-[#8B6B2E]">
+                Mã #{editingProduct.id}
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={onClose}
+            aria-label="Đóng"
+            className="cursor-pointer rounded-full p-1 text-neutral-400 transition hover:bg-neutral-100 hover:text-[#141414] disabled:opacity-40"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
 
-        {/* Content - 2 Columns */}
-        <div className="flex flex-col md:flex-row flex-1 overflow-hidden">
-          {/* Left: Product Info */}
-          <div className="w-full md:w-1/2 overflow-y-auto p-4 space-y-3 border-b md:border-b-0 md:border-r border-gray-200 shrink-0 md:shrink">
-          {/* Tên */}
-          <div>
-            <label className="text-xs font-semibold text-gray-700">Tên *</label>
-            <input
-              type="text"
-              name="name"
-              placeholder="Tên sản phẩm *"
-              value={formData.name}
-              onChange={handleInputChange}
-              className={`w-full px-2 py-1.5 border-2 rounded text-sm focus:outline-none ${
-                errors.name ? 'border-red-500' : 'border-gray-300 focus:border-blue-600'
-              }`}
-            />
-            {errors.name && <p className="text-red-600 text-xs mt-0.5">{errors.name}</p>}
-          </div>
-
-          {/* Brand */}
-          <div>
-            <label className="text-xs font-semibold text-gray-700">Thương hiệu *</label>
-            <input
-              type="text"
-              name="brandText"
-              placeholder="Tên thương hiệu *"
-              value={formData.brandText}
-              onChange={handleInputChange}
-              className={`w-full px-2 py-1.5 border-2 rounded text-sm focus:outline-none ${
-                errors.brandText ? 'border-red-500' : 'border-gray-300 focus:border-blue-600'
-              }`}
-            />
-            {errors.brandText && <p className="text-red-600 text-xs mt-0.5">{errors.brandText}</p>}
-          </div>
-
-          {/* Category & Supplier */}
-          <div className="grid grid-cols-2 gap-2">
+        {/* 2-Column Body */}
+        <div className="grid flex-1 grid-cols-1 divide-y divide-[#EAE8E3] overflow-y-auto md:grid-cols-2 md:divide-x md:divide-y-0">
+          {/* Left Column: Product Info */}
+          <div className="space-y-4 p-6">
+            {/* Name */}
             <div>
-              <label className="text-xs font-semibold text-gray-700">Danh mục *</label>
+              <label className="block text-[10px] font-bold uppercase tracking-[0.08em] text-neutral-500">
+                TÊN SẢN PHẨM <span className="text-red-500">*</span>
+              </label>
               <input
-                type="number"
-                name="categoryId"
-                placeholder="ID"
-                value={formData.categoryId}
+                type="text"
+                name="name"
+                placeholder="Nhập tên sản phẩm..."
+                value={formData.name}
                 onChange={handleInputChange}
-                className={`w-full px-2 py-1.5 border-2 rounded text-sm focus:outline-none ${
-                  errors.categoryId ? 'border-red-500' : 'border-gray-300 focus:border-blue-600'
+                className={`mt-1.5 w-full rounded-xl border bg-white px-3.5 py-2.5 text-[13px] text-[#141414] placeholder:text-neutral-400 outline-none transition ${
+                  errors.name
+                    ? "border-red-400 focus:border-red-500"
+                    : "border-[#EAE8E3] focus:border-[#141414]"
                 }`}
               />
-              {errors.categoryId && <p className="text-red-600 text-xs">{errors.categoryId}</p>}
+              {errors.name && (
+                <p className="mt-1 text-[11px] font-medium text-red-600">
+                  {errors.name}
+                </p>
+              )}
             </div>
+
+            {/* Brand */}
             <div>
-              <label className="text-xs font-semibold text-gray-700">Nhà cung cấp *</label>
+              <label className="block text-[10px] font-bold uppercase tracking-[0.08em] text-neutral-500">
+                THƯƠNG HIỆU <span className="text-red-500">*</span>
+              </label>
               <input
-                type="number"
-                name="supplierId"
-                placeholder="ID"
-                value={formData.supplierId}
+                type="text"
+                name="brandText"
+                placeholder="H&Q"
+                value={formData.brandText}
                 onChange={handleInputChange}
-                className={`w-full px-2 py-1.5 border-2 rounded text-sm focus:outline-none ${
-                  errors.supplierId ? 'border-red-500' : 'border-gray-300 focus:border-blue-600'
+                className={`mt-1.5 w-full rounded-xl border bg-white px-3.5 py-2.5 text-[13px] text-[#141414] placeholder:text-neutral-400 outline-none transition ${
+                  errors.brandText
+                    ? "border-red-400 focus:border-red-500"
+                    : "border-[#EAE8E3] focus:border-[#141414]"
                 }`}
               />
-              {errors.supplierId && <p className="text-red-600 text-xs">{errors.supplierId}</p>}
+              {errors.brandText && (
+                <p className="mt-1 text-[11px] font-medium text-red-600">
+                  {errors.brandText}
+                </p>
+              )}
             </div>
-          </div>
 
-          {/* Image */}
-          <div>
-            <label className="text-xs font-semibold text-gray-700">URL Ảnh *</label>
-            <input
-              type="text"
-              name="imageUrl"
-              placeholder="Link ảnh *"
-              value={formData.imageUrl}
-              onChange={handleInputChange}
-              className={`w-full px-2 py-1.5 border-2 rounded text-sm focus:outline-none ${
-                errors.imageUrl ? 'border-red-500' : 'border-gray-300 focus:border-blue-600'
-              }`}
-            />
-            {errors.imageUrl && <p className="text-red-600 text-xs mt-0.5">{errors.imageUrl}</p>}
-          </div>
-
-          {/* Description */}
-          <div>
-            <label className="text-xs font-semibold text-gray-700">Mô tả *</label>
-            <textarea
-              name="description"
-              placeholder="Mô tả sản phẩm *"
-              value={formData.description}
-              onChange={handleInputChange}
-              rows={2}
-              className={`w-full px-2 py-1.5 border-2 rounded text-sm focus:outline-none resize-none ${
-                errors.description ? 'border-red-500' : 'border-gray-300 focus:border-blue-600'
-              }`}
-            />
-            {errors.description && <p className="text-red-600 text-xs mt-0.5">{errors.description}</p>}
-          </div>
-          </div>
-
-          {/* Right: Variants */}
-          <div className="w-full md:w-1/2 overflow-y-auto p-4 space-y-2 bg-gray-50 shrink-0 md:shrink">
-            <label className="text-xs font-semibold text-gray-700">Kích cỡ / Màu / Giá {!isEditing && <span className="text-red-600">*</span>}</label>
-
-            {/* Add Variant Form */}
-            <div className="bg-white p-2 rounded border border-blue-200 space-y-1">
-              <div className="grid grid-cols-2 gap-1">
-                <input
-                  type="text"
-                  name="size"
-                  placeholder="Size"
-                  value={variantForm.size}
-                  onChange={handleVariantInputChange}
-                  className="px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:border-blue-600"
-                />
-                <input
-                  type="text"
-                  name="color"
-                  placeholder="Màu sắc"
-                  value={variantForm.color}
-                  onChange={handleVariantInputChange}
-                  className="px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:border-blue-600"
-                />
-              </div>
-              <input
-                type="number"
-                name="price"
-                placeholder="Giá (VNĐ)"
-                value={variantForm.price}
-                onChange={handleVariantInputChange}
-                className="w-full px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:border-blue-600"
-              />
-              <input
-                type="number"
-                name="stock_quantity"
-                placeholder="Số lượng tồn kho"
-                value={variantForm.stock_quantity}
-                onChange={handleVariantInputChange}
-                className="w-full px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:border-blue-600"
-              />
-              <div className="flex gap-1">
-                <button
-                  onClick={addVariant}
-                  className="flex-1 px-2 py-1.5 bg-green-600 hover:bg-green-700 text-white rounded font-semibold text-xs transition flex items-center justify-center gap-1"
-                >
-                  <FiPlus size={12} /> {editingVariantId ? 'Cập nhật' : 'Thêm'}
-                </button>
-                {editingVariantId && (
-                  <button
-                    onClick={cancelEditVariant}
-                    className="flex-1 px-2 py-1.5 bg-gray-400 hover:bg-gray-500 text-white rounded font-semibold text-xs transition"
+            {/* Category & Supplier */}
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-[0.08em] text-neutral-500">
+                  DANH MỤC <span className="text-red-500">*</span>
+                </label>
+                <div className="relative mt-1.5">
+                  <select
+                    name="categoryId"
+                    value={formData.categoryId}
+                    onChange={handleInputChange}
+                    className={`w-full cursor-pointer appearance-none rounded-xl border bg-white py-2.5 pl-3.5 pr-8 text-[13px] font-medium text-[#141414] outline-none transition ${
+                      errors.categoryId
+                        ? "border-red-400 focus:border-red-500"
+                        : "border-[#EAE8E3] focus:border-[#141414]"
+                    }`}
                   >
-                    Hủy
-                  </button>
+                    <option value="">Chọn danh mục</option>
+                    {categories.map((cat) => (
+                      <option key={cat.id} value={String(cat.id)}>
+                        {cat.name}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
+                </div>
+                {errors.categoryId && (
+                  <p className="mt-1 text-[11px] font-medium text-red-600">
+                    {errors.categoryId}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-[0.08em] text-neutral-500">
+                  NHÀ CUNG CẤP <span className="text-red-500">*</span>
+                </label>
+                <div className="relative mt-1.5">
+                  {suppliers.length > 0 ? (
+                    <>
+                      <select
+                        name="supplierId"
+                        value={formData.supplierId}
+                        onChange={handleInputChange}
+                        className={`w-full cursor-pointer appearance-none rounded-xl border bg-white py-2.5 pl-3.5 pr-8 text-[13px] font-medium text-[#141414] outline-none transition ${
+                          errors.supplierId
+                            ? "border-red-400 focus:border-red-500"
+                            : "border-[#EAE8E3] focus:border-[#141414]"
+                        }`}
+                      >
+                        <option value="">Chọn NCC</option>
+                        {suppliers.map((sup) => (
+                          <option key={sup.id} value={String(sup.id)}>
+                            {sup.name}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
+                    </>
+                  ) : (
+                    <input
+                      type="number"
+                      name="supplierId"
+                      placeholder="ID NCC"
+                      value={formData.supplierId}
+                      onChange={handleInputChange}
+                      className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-[13px] text-[#141414] placeholder:text-neutral-400 outline-none transition ${
+                        errors.supplierId
+                          ? "border-red-400 focus:border-red-500"
+                          : "border-[#EAE8E3] focus:border-[#141414]"
+                      }`}
+                    />
+                  )}
+                </div>
+                {errors.supplierId && (
+                  <p className="mt-1 text-[11px] font-medium text-red-600">
+                    {errors.supplierId}
+                  </p>
                 )}
               </div>
             </div>
 
-            {/* Variants List */}
-            <div className="border-t border-gray-200 pt-2 mt-2">
-              <h4 className="text-xs font-semibold text-gray-700 mb-2">Danh sách hiện tại:</h4>
-              {variants.length > 0 ? (
-                <div className="space-y-1 max-h-48 overflow-y-auto">
-                  {variants.map((variant) => (
-                    <div
-                      key={variant.tempId}
-                      onClick={() => loadVariantToEdit(variant)}
-                      className={`p-2 rounded border cursor-pointer transition ${
-                        (variant.tempId || '') === editingVariantId
-                          ? 'bg-blue-100 border-blue-500 border-2'
-                          : 'bg-white border-gray-300 hover:border-blue-400'
-                      } flex justify-between items-start`}
+            {/* Image URL + inline preview thumbnail */}
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-[0.08em] text-neutral-500">
+                URL ẢNH SẢN PHẨM <span className="text-red-500">*</span>
+              </label>
+              <div
+                className={`mt-1.5 flex items-center gap-2.5 rounded-xl border bg-white px-3 py-2 transition ${
+                  errors.imageUrl
+                    ? "border-red-400 focus-within:border-red-500"
+                    : "border-[#EAE8E3] focus-within:border-[#141414]"
+                }`}
+              >
+                {formData.imageUrl.trim() && (
+                  <img
+                    src={getSafeProductImage(formData.imageUrl)}
+                    alt="Xem trước ảnh"
+                    onError={handleProductImageError}
+                    className="h-9 w-9 shrink-0 rounded-lg border border-[#EAE8E3] bg-[#FAF9F6] object-cover"
+                  />
+                )}
+                <input
+                  type="text"
+                  name="imageUrl"
+                  placeholder="Dán link ảnh tại đây..."
+                  value={formData.imageUrl}
+                  onChange={handleInputChange}
+                  className="w-full min-w-0 bg-transparent py-0.5 text-[13px] text-[#141414] placeholder:text-neutral-400 outline-none"
+                />
+              </div>
+              {errors.imageUrl && (
+                <p className="mt-1 text-[11px] font-medium text-red-600">
+                  {errors.imageUrl}
+                </p>
+              )}
+            </div>
+
+            {/* Description */}
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-[0.08em] text-neutral-500">
+                MÔ TẢ SẢN PHẨM <span className="text-red-500">*</span>
+              </label>
+              <textarea
+                name="description"
+                placeholder="Nhập mô tả chi tiết..."
+                value={formData.description}
+                onChange={handleInputChange}
+                rows={3}
+                className={`mt-1.5 w-full resize-y rounded-xl border bg-white px-3.5 py-2.5 text-[13px] leading-relaxed text-[#141414] placeholder:text-neutral-400 outline-none transition ${
+                  errors.description
+                    ? "border-red-400 focus:border-red-500"
+                    : "border-[#EAE8E3] focus:border-[#141414]"
+                }`}
+              />
+              {errors.description && (
+                <p className="mt-1 text-[11px] font-medium text-red-600">
+                  {errors.description}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Right Column: Variants */}
+          <div className="space-y-5 p-6">
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-[0.08em] text-neutral-500">
+                THÊM BIẾN THỂ (KÍCH CỠ / MÀU / GIÁ){" "}
+                {!isEditing && <span className="text-red-500">*</span>}
+              </label>
+
+              {/* Variant Editor Box */}
+              <div className="mt-2 space-y-3 rounded-xl border border-[#EAE8E3] bg-[#FAF9F6] p-3.5">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <span className="block text-[11px] font-bold text-[#141414]">
+                      Size
+                    </span>
+                    <input
+                      type="text"
+                      name="size"
+                      placeholder="Size"
+                      value={variantForm.size}
+                      onChange={handleVariantInputChange}
+                      className="mt-1 w-full rounded-lg border border-[#EAE8E3] bg-white px-3 py-2 text-xs text-[#141414] placeholder:text-neutral-400 outline-none transition focus:border-[#141414]"
+                    />
+                  </div>
+                  <div>
+                    <span className="block text-[11px] font-bold text-[#141414]">
+                      Màu sắc
+                    </span>
+                    <input
+                      type="text"
+                      name="color"
+                      placeholder="Màu sắc"
+                      value={variantForm.color}
+                      onChange={handleVariantInputChange}
+                      className="mt-1 w-full rounded-lg border border-[#EAE8E3] bg-white px-3 py-2 text-xs text-[#141414] placeholder:text-neutral-400 outline-none transition focus:border-[#141414]"
+                    />
+                  </div>
+                  <div>
+                    <span className="block text-[11px] font-bold text-[#141414]">
+                      Giá (VNĐ)
+                    </span>
+                    <input
+                      type="number"
+                      name="price"
+                      min={0}
+                      placeholder="Giá (VNĐ)"
+                      value={variantForm.price}
+                      onChange={handleVariantInputChange}
+                      className="mt-1 w-full rounded-lg border border-[#EAE8E3] bg-white px-3 py-2 text-xs text-[#141414] placeholder:text-neutral-400 outline-none transition focus:border-[#141414]"
+                    />
+                  </div>
+                  <div>
+                    <span className="block text-[11px] font-bold text-[#141414]">
+                      Số lượng tồn
+                    </span>
+                    <input
+                      type="number"
+                      name="stock_quantity"
+                      min={0}
+                      placeholder="Số lượng tồn"
+                      value={variantForm.stock_quantity}
+                      onChange={handleVariantInputChange}
+                      className="mt-1 w-full rounded-lg border border-[#EAE8E3] bg-white px-3 py-2 text-xs text-[#141414] placeholder:text-neutral-400 outline-none transition focus:border-[#141414]"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={addVariant}
+                    className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#141414] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-black"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    {editingVariantId ? "Cập nhật biến thể" : "Thêm biến thể"}
+                  </button>
+                  {editingVariantId && (
+                    <button
+                      type="button"
+                      onClick={cancelEditVariant}
+                      className="cursor-pointer rounded-xl border border-[#EAE8E3] bg-white px-3.5 py-2.5 text-xs font-bold text-[#141414] transition hover:border-[#141414]"
                     >
-                      <div className="text-xs flex-1">
-                        <div className="font-semibold text-gray-800">{variant.size} / {variant.color}</div>
-                        <div className="text-gray-600">
-                          <span>{Number(variant.price).toLocaleString('vi-VN')}đ</span>
-                          <span className="ml-2">Tồn: {variant.stock_quantity}</span>
-                        </div>
-                      </div>
-                      <button
-                        onClick={() => removeVariant(variant.tempId)}
-                        className="text-red-600 hover:text-red-700 p-0.5 ml-1"
+                      Hủy
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Variant List */}
+            <div>
+              <h4 className="text-[10px] font-bold uppercase tracking-[0.08em] text-neutral-500">
+                DANH SÁCH BIẾN THỂ ({variants.length})
+              </h4>
+
+              {variants.length > 0 ? (
+                <div className="mt-2 max-h-56 space-y-2 overflow-y-auto pr-0.5">
+                  {variants.map((variant) => {
+                    const isSelected =
+                      (variant.tempId || "") === editingVariantId;
+
+                    return (
+                      <div
+                        key={variant.tempId}
+                        onClick={() => loadVariantToEdit(variant)}
+                        className={`flex cursor-pointer items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs transition ${
+                          isSelected
+                            ? "border-[#141414] bg-[#FAF9F6]"
+                            : "border-[#EAE8E3] bg-white hover:border-neutral-300"
+                        }`}
                       >
-                        <FiTrash2 size={14} />
-                      </button>
-                    </div>
-                  ))}
+                        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                          <span className="font-bold text-[#141414]">
+                            {variant.size} / {variant.color}
+                          </span>
+                          <span className="font-semibold text-[#141414]">
+                            {Number(variant.price || 0).toLocaleString("vi-VN")}
+                            đ
+                          </span>
+                          <span className="text-neutral-300">•</span>
+                          <span className="text-neutral-500">
+                            Tồn: {variant.stock_quantity}
+                          </span>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={(e) => removeVariant(e, variant.tempId)}
+                          title="Xóa biến thể"
+                          aria-label={`Xóa biến thể ${variant.size} ${variant.color}`}
+                          className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-red-500 transition hover:bg-red-50 hover:text-red-600"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               ) : (
-                <p className="text-xs text-gray-400 text-center py-3">Chưa có variant</p>
+                <div className="mt-2 flex h-24 items-center justify-center rounded-xl border border-dashed border-[#EAE8E3] bg-[#FAF9F6]/70 px-4 text-center text-xs text-neutral-400">
+                  Chưa có biến thể nào
+                </div>
               )}
             </div>
           </div>
         </div>
 
         {/* Footer */}
-        <div className="flex gap-2 px-4 py-2.5 bg-gray-100 border-t border-gray-300">
+        <div className="flex items-center justify-end gap-2.5 border-t border-[#EAE8E3] bg-white px-6 py-4">
           <button
+            type="button"
             onClick={onClose}
             disabled={loading}
-            className="flex-1 px-2 py-1.5 bg-gray-400 hover:bg-gray-500 text-white rounded font-semibold text-sm transition disabled:opacity-50"
+            className="cursor-pointer rounded-xl border border-[#EAE8E3] bg-white px-5 py-2.5 text-xs font-bold text-[#141414] transition hover:border-[#141414] disabled:opacity-50"
           >
             Hủy
           </button>
           <button
+            type="button"
             onClick={handleModalSave}
             disabled={loading}
-            className="flex-1 px-2 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded font-semibold text-sm transition disabled:opacity-50"
+            className="cursor-pointer rounded-xl bg-[#141414] px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-black disabled:opacity-50"
           >
-            {loading ? 'Lưu...' : 'Lưu'}
+            {loading
+              ? "Đang lưu..."
+              : isEditing
+                ? "Lưu thay đổi"
+                : "Lưu sản phẩm"}
           </button>
         </div>
       </div>
     </div>
   );
+};
+
+const ProductModal = ({ isOpen, ...rest }: ProductModalProps) => {
+  if (!isOpen) return null;
+  const modalKey = rest.isEditing
+    ? `edit-${rest.editingProduct?.id ?? "unknown"}`
+    : "create";
+  return <ProductModalContent key={modalKey} {...rest} />;
 };
 
 export default ProductModal;

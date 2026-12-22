@@ -16,6 +16,14 @@ import {
 } from "lucide-react";
 import { toast } from "react-toastify";
 import {
+  STYLING_SERVICES,
+  TIME_SLOTS,
+  getTodayIsoDate,
+  readSavedAppointments,
+  saveAppointmentsList,
+  type StoreAppointment,
+} from "../utils/appointments";
+import {
   HQ_STORE_LOCATIONS,
   type StoreLocation,
   getAppleMapsDirectionsUrl,
@@ -47,43 +55,6 @@ const PHILOSOPHY_PILLARS = [
   },
 ];
 
-interface StoreAppointment {
-  code: string;
-  storeId: string;
-  storeName: string;
-  storeAddress: string;
-  service: string;
-  date: string;
-  timeSlot: string;
-  fullName: string;
-  phone: string;
-  note: string;
-  createdAt: string;
-}
-
-const APPOINTMENTS_STORAGE_KEY = "hq_store_appointments";
-
-const STYLING_SERVICES = [
-  "Tư vấn phối đồ cá nhân (Personal Styling)",
-  "Thử đồ & lấy số đo chuẩn (Tailoring)",
-  "Chỉnh sửa phom dáng / cắt gấu miễn phí",
-];
-
-const TIME_SLOTS = [
-  "09:30 - 11:00",
-  "11:00 - 14:00",
-  "14:00 - 17:30",
-  "18:00 - 20:30",
-];
-
-function getTodayIsoDate(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  const d = String(now.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
-}
-
 function readPrefilledCustomer(): { fullName: string; phone: string } {
   const raw = sessionStorage.getItem("auth");
   if (!raw) return { fullName: "", phone: "" };
@@ -97,17 +68,6 @@ function readPrefilledCustomer(): { fullName: string; phone: string } {
     };
   } catch {
     return { fullName: "", phone: "" };
-  }
-}
-
-function readSavedAppointments(): StoreAppointment[] {
-  const raw = localStorage.getItem(APPOINTMENTS_STORAGE_KEY);
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    return Array.isArray(parsed) ? (parsed as StoreAppointment[]) : [];
-  } catch {
-    return [];
   }
 }
 
@@ -179,11 +139,12 @@ const AboutUsPage = () => {
       fullName: trimmedName,
       phone: trimmedPhone,
       note: bookingNote.trim(),
+      status: "pending",
       createdAt: new Date().toISOString(),
     };
 
-    const nextList = [newAppointment, ...savedAppointments].slice(0, 10);
-    localStorage.setItem(APPOINTMENTS_STORAGE_KEY, JSON.stringify(nextList));
+    const nextList = [newAppointment, ...savedAppointments];
+    saveAppointmentsList(nextList);
     setSavedAppointments(nextList);
     setConfirmedAppointment(newAppointment);
     setBookingError("");

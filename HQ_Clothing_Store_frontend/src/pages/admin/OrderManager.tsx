@@ -3,7 +3,6 @@ import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { toast } from "react-toastify";
 import {
-  Bell,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -19,6 +18,7 @@ import {
   Truck,
 } from "lucide-react";
 import AdminSidebar from "../../components/AdminSidebar";
+import AdminNotificationBell from "../../components/AdminNotificationBell";
 import {
   OrderDetailModal,
   OrderStatusUpdateModal,
@@ -462,25 +462,11 @@ const OrderManager = () => {
               </span>
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                setFilterStatus("Pending");
-                setCurrentPage(1);
-              }}
-              title="Lọc đơn hàng chờ xử lý"
-              aria-label="Lọc đơn hàng chờ xử lý"
-              className="relative inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-[#EAE8E3] bg-white text-neutral-700 transition hover:border-[#141414]"
-            >
-              <Bell className="h-4 w-4" />
-              {statusCounts.pending > 0 && (
-                <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-amber-500" />
-              )}
-            </button>
+            <AdminNotificationBell pendingOrdersCount={statusCounts.pending} />
 
             <button
               type="button"
-              onClick={() => navigate("/profile")}
+              onClick={() => navigate("/admin/profile")}
               title="Tài khoản quản trị"
               className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[#FAF9F6] border border-[#EAE8E3] text-xs font-bold text-[#141414] transition hover:border-[#141414]"
             >
@@ -954,18 +940,20 @@ const OrderManager = () => {
                                 <button
                                   type="button"
                                   onClick={() => handleViewDetails(order)}
-                                  className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#EAE8E3] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#141414] transition hover:border-[#141414]"
+                                  title="Xem chi tiết đơn hàng"
+                                  aria-label={`Xem chi tiết đơn #${order.orderCode}`}
+                                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#EAE8E3] bg-white text-[#141414] transition hover:border-[#141414] hover:bg-[#FAF9F6]"
                                 >
-                                  <Eye className="h-3 w-3" />
-                                  <span>Chi tiết</span>
+                                  <Eye className="h-3.5 w-3.5" />
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => handleEditStatus(order)}
-                                  className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#EAE8E3] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#141414] transition hover:border-[#141414]"
+                                  title="Cập nhật trạng thái"
+                                  aria-label={`Cập nhật trạng thái đơn #${order.orderCode}`}
+                                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#EAE8E3] bg-white text-[#141414] transition hover:border-[#141414] hover:bg-[#FAF9F6]"
                                 >
-                                  <Pencil className="h-3 w-3" />
-                                  <span>Sửa</span>
+                                  <Pencil className="h-3.5 w-3.5" />
                                 </button>
                               </div>
                             </td>
@@ -1040,6 +1028,11 @@ const OrderManager = () => {
         onClose={closeModals}
         order={selectedOrder}
         onOrderReloaded={handleOrderReloaded}
+        onOpenStatusUpdate={(orderToUpdate) => {
+          setIsDetailModalOpen(false);
+          setSelectedOrder(orderToUpdate);
+          setIsStatusModalOpen(true);
+        }}
       />
 
       <OrderStatusUpdateModal

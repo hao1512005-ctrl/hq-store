@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import axios from "axios";
 import { toast } from "react-toastify";
 import {
@@ -110,9 +110,14 @@ const ProfilePage = () => {
     () => user?.address || user?.Address || ""
   );
 
+  const isAdminUser = user?.role?.toLowerCase() === "admin";
+
   useEffect(() => {
     if (!user) {
       navigate("/auth");
+      return;
+    }
+    if (isAdminUser) {
       return;
     }
 
@@ -151,7 +156,11 @@ const ProfilePage = () => {
     return () => {
       cancelled = true;
     };
-  }, [navigate, user]);
+  }, [navigate, user, isAdminUser]);
+
+  if (isAdminUser) {
+    return <Navigate to="/admin/profile" replace />;
+  }
 
   const handlePasswordChange = async (e: FormEvent) => {
     e.preventDefault();
