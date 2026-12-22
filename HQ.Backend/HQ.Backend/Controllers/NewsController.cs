@@ -1,4 +1,5 @@
 using HQ.Backend.Data;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -19,9 +20,20 @@ namespace HQ.Backend.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> GetNews()
+        public async Task<IActionResult> GetNews([FromQuery] string? search = null)
         {
-            var news = await _context.News
+            var query = _context.News.AsQueryable();
+
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var term = search.Trim().ToLower();
+                query = query.Where(n =>
+                    (n.Title != null && n.Title.ToLower().Contains(term)) ||
+                    (n.Description != null && n.Description.ToLower().Contains(term)) ||
+                    (n.Category != null && n.Category.ToLower().Contains(term)));
+            }
+
+            var news = await query
                 .Select(n => new {
                     n.Id,
                     n.Category,
@@ -85,6 +97,7 @@ namespace HQ.Backend.Controllers
 
         // ===== ADMIN ENDPOINTS =====
 
+        [Authorize(Roles = "Admin")]
         [HttpPost("admin/create")]
         public async Task<IActionResult> CreateNews([FromBody] CreateNewsRequest request)
         {
@@ -122,6 +135,7 @@ namespace HQ.Backend.Controllers
             }
         }
 
+        [Authorize(Roles = "Admin")]
         [HttpGet("admin/all")]
         public async Task<IActionResult> GetAllNewsForAdmin()
         {
@@ -143,6 +157,7 @@ namespace HQ.Backend.Controllers
             return Ok(news);
         }
 
+        [Authorize(Roles = "Admin")]
         [HttpPut("admin/{id}")]
         public async Task<IActionResult> UpdateNews(int id, [FromBody] UpdateNewsRequest request)
         {
@@ -177,6 +192,7 @@ namespace HQ.Backend.Controllers
             }
         }
 
+        [Authorize(Roles = "Admin")]
         [HttpDelete("admin/{id}")]
         public async Task<IActionResult> DeleteNews(int id)
         {

@@ -1,6 +1,34 @@
-import { useEffect, useState } from "react";
-import { authApi, productApi, cartApi, newsApi, servicesApi, promotionsApi, reviewApi, type Product, type NewsItem, type ServiceItem, type PromotionItem, type Category, type NewsTitle, type Review } from "./api";
+import { useCallback, useEffect, useState } from "react";
+import axios from "axios";
+import {
+  authApi,
+  productApi,
+  cartApi,
+  newsApi,
+  servicesApi,
+  promotionsApi,
+  reviewApi,
+  type Product,
+  type NewsItem,
+  type ServiceItem,
+  type PromotionItem,
+  type Category,
+  type NewsTitle,
+  type Review,
+} from "./api";
 import { authController } from "./controller";
+
+const getErrorMessage = (err: unknown, fallback: string): string => {
+  if (axios.isAxiosError(err)) {
+    const data = err.response?.data as { message?: string } | undefined;
+    return data?.message || err.message || fallback;
+  }
+  if (err instanceof Error) {
+    return err.message || fallback;
+  }
+  return fallback;
+};
+
 // Các hook tùy chỉnh để quản lý trạng thái và logic liên quan đến API
 export const useAuth = () => {
   const [loading, setLoading] = useState(false);
@@ -11,38 +39,10 @@ export const useAuth = () => {
 
     try {
       setLoading(true);
-      const data = await authApi.login({ email, password }); 
-      
-      console.log("User data:", data.user); // Log user data for debugging
-      
-      localStorage.setItem("userId", data.user.id.toString());
-      localStorage.setItem("user", JSON.stringify(data.user));
-      if (data.token) localStorage.setItem("token", data.token);
-      
+      const data = await authApi.login({ email, password });
       return data;
-    } catch (err: any) {
-      throw new Error(err.response?.data?.message || "Đăng nhập thất bại"); 
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const register = async (registerData: any) => {
-    const validation = authController.validateRegister(registerData);
-    if (!validation.success) throw new Error(validation.message);
-
-    try {
-      setLoading(true);
-      const formattedData = {
-        Email: registerData.email,
-        Password: registerData.password,
-        FullName: `${registerData.name} ${registerData.lastname}`,
-        Role: "Customer",
-        Status: true
-      };
-      return await authApi.register(formattedData);
-    } catch (err: any) {
-      throw new Error(err.response?.data?.message || "Đăng ký thất bại");
+    } catch (err: unknown) {
+      throw new Error(getErrorMessage(err, "Đăng nhập thất bại"));
     } finally {
       setLoading(false);
     }
@@ -52,24 +52,23 @@ export const useAuth = () => {
     try {
       setLoading(true);
       const data = await authApi.googleLogin(idToken);
-      
-      localStorage.setItem("userId", data.user.id.toString());
-      localStorage.setItem("auth", JSON.stringify(data));
-      
       return data;
-    } catch (err: any) {
-      throw new Error(err.response?.data?.message || "Xác thực Google thất bại");
+    } catch (err: unknown) {
+      throw new Error(getErrorMessage(err, "Xác thực Google thất bại"));
     } finally {
       setLoading(false);
     }
   };
 
   const logout = () => {
-    localStorage.clear();
-    window.location.href = "/login";
+    for (const key of ["auth", "token", "user", "userId"]) {
+      localStorage.removeItem(key);
+      sessionStorage.removeItem(key);
+    }
+    window.location.href = "/logout";
   };
 
-  return { login, register, loginWithGoogle, logout, loading };
+  return { login, loginWithGoogle, logout, loading };
 };
 
 export const useProducts = (categoryId?: number) => {
@@ -77,21 +76,43 @@ export const useProducts = (categoryId?: number) => {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchProducts = async (categoryId?: number) => {
+  const fetchProducts = useCallback(async (targetCategoryId?: number) => {
     setLoading(true);
     setError(null);
     try {
-      const data = await productApi.getAll(categoryId);
+      const data = await productApi.getAll(targetCategoryId);
       setProducts(data);
-    } catch (err: any) {
-      setError(err.message || "Không thể tải danh sách sản phẩm");
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Không thể tải danh sách sản phẩm"));
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchProducts(categoryId);
+    let cancelled = false;
+    productApi
+      .getAll(categoryId)
+      .then((data) => {
+        if (!cancelled) {
+          setProducts(data);
+          setError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setError(getErrorMessage(err, "Không thể tải danh sách sản phẩm"));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [categoryId]);
 
   return { products, loading, error, refetch: fetchProducts };
@@ -101,11 +122,9 @@ export const useCart = () => {
   const [isAdding, setIsAdding] = useState(false);
 
   const addToCart = async (variantId: number, quantity: number) => {
-    const userId = Number(localStorage.getItem("userId")) || 1;
-    
-    if (!userId) {
-       alert("Vui lòng đăng nhập để thực hiện chức năng này");
-       return;
+    const userId = Number(sessionStorage.getItem("userId"));
+    if (!Number.isSafeInteger(userId) || userId <= 0) {
+      throw new Error("Vui lòng đăng nhập để thêm sản phẩm vào giỏ hàng.");
     }
 
     setIsAdding(true);
@@ -113,13 +132,11 @@ export const useCart = () => {
       const result = await cartApi.add({
         userId,
         variantId,
-        quantity
+        quantity,
       });
       return result;
-    } catch (error: any) {
-      const msg = error.response?.data?.message || "Lỗi khi thêm vào giỏ hàng";
-      alert(msg);
-      throw new Error(msg);
+    } catch (err: unknown) {
+      throw new Error(getErrorMessage(err, "Lỗi khi thêm vào giỏ hàng"));
     } finally {
       setIsAdding(false);
     }
@@ -133,21 +150,43 @@ export const useNews = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchNews = async () => {
+  const fetchNews = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const data = await newsApi.getAll();
       setNews(data);
-    } catch (err: any) {
-      setError(err.message || "Không thể tải tin tức");
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Không thể tải tin tức"));
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchNews();
+    let cancelled = false;
+    newsApi
+      .getAll()
+      .then((data) => {
+        if (!cancelled) {
+          setNews(data);
+          setError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setError(getErrorMessage(err, "Không thể tải tin tức"));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   return { news, loading, error, refetch: fetchNews };
@@ -158,21 +197,43 @@ export const useServices = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchServices = async () => {
+  const fetchServices = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const data = await servicesApi.getAll();
       setServices(data);
-    } catch (err: any) {
-      setError(err.message || "Không thể tải dịch vụ");
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Không thể tải dịch vụ"));
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchServices();
+    let cancelled = false;
+    servicesApi
+      .getAll()
+      .then((data) => {
+        if (!cancelled) {
+          setServices(data);
+          setError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setError(getErrorMessage(err, "Không thể tải dịch vụ"));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   return { services, loading, error, refetch: fetchServices };
@@ -183,21 +244,43 @@ export const usePromotions = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchPromotions = async () => {
+  const fetchPromotions = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const data = await promotionsApi.getAll();
       setPromotions(data);
-    } catch (err: any) {
-      setError(err.message || "Không thể tải khuyến mãi");
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Không thể tải khuyến mãi"));
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchPromotions();
+    let cancelled = false;
+    promotionsApi
+      .getAll()
+      .then((data) => {
+        if (!cancelled) {
+          setPromotions(data);
+          setError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setError(getErrorMessage(err, "Không thể tải khuyến mãi"));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   return { promotions, loading, error, refetch: fetchPromotions };
@@ -208,21 +291,43 @@ export const useCategories = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchCategories = async () => {
+  const fetchCategories = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const data = await productApi.getCategories();
       setCategories(data);
-    } catch (err: any) {
-      setError(err.message || "Không thể tải danh mục sản phẩm");
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Không thể tải danh mục sản phẩm"));
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchCategories();
+    let cancelled = false;
+    productApi
+      .getCategories()
+      .then((data) => {
+        if (!cancelled) {
+          setCategories(data);
+          setError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setError(getErrorMessage(err, "Không thể tải danh mục sản phẩm"));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   return { categories, loading, error, refetch: fetchCategories };
@@ -233,21 +338,43 @@ export const useNewsTitles = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchNewsTitles = async () => {
+  const fetchNewsTitles = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const data = await newsApi.getTitles();
       setNewsTitles(data);
-    } catch (err: any) {
-      setError(err.message || "Không thể tải tiêu đề tin tức");
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Không thể tải tiêu đề tin tức"));
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchNewsTitles();
+    let cancelled = false;
+    newsApi
+      .getTitles()
+      .then((data) => {
+        if (!cancelled) {
+          setNewsTitles(data);
+          setError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setError(getErrorMessage(err, "Không thể tải tiêu đề tin tức"));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   return { newsTitles, loading, error, refetch: fetchNewsTitles };
@@ -255,27 +382,48 @@ export const useNewsTitles = () => {
 
 export const useReviews = (productId?: number) => {
   const [reviews, setReviews] = useState<Review[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(Boolean(productId));
   const [error, setError] = useState<string | null>(null);
 
-  const fetchReviews = async (pId?: number) => {
+  const fetchReviews = useCallback(async (pId?: number) => {
     if (!pId) return;
     setLoading(true);
     setError(null);
     try {
       const data = await reviewApi.getByProduct(pId);
       setReviews(data);
-    } catch (err: any) {
-      setError(err.message || "Không thể tải đánh giá");
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Không thể tải đánh giá"));
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    if (productId) {
-      fetchReviews(productId);
-    }
+    if (!productId) return;
+    let cancelled = false;
+    reviewApi
+      .getByProduct(productId)
+      .then((data) => {
+        if (!cancelled) {
+          setReviews(data);
+          setError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setError(getErrorMessage(err, "Không thể tải đánh giá"));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [productId]);
 
   return { reviews, loading, error, refetch: fetchReviews };

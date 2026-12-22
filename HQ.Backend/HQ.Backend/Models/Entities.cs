@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace HQ.Backend.Models;
@@ -219,6 +219,12 @@ public class Order
     [Column("status")]
     public string Status { get; set; } = "Pending";
 
+    [Column("payment_method")]
+    public string PaymentMethod { get; set; } = "COD";
+
+    [Column("payment_status")]
+    public string PaymentStatus { get; set; } = "Unpaid";
+
     [Column("order_date")]
     public DateTime OrderDate { get; set; } = DateTime.Now;
 
@@ -290,4 +296,33 @@ public class PromotionEntity
 
     [Column("status")]
     public int Status { get; set; } 
+}
+
+[Table("payment_transactions")]
+public class PaymentTransaction
+{
+    [Key]
+    [Column("id")]
+    public int Id { get; set; }
+
+    [Column("order_id")]
+    public int OrderId { get; set; }
+
+    [Column("provider")]
+    [MaxLength(30)]
+    public string Provider { get; set; } = null!;
+
+    [Column("external_transaction_id")]
+    [MaxLength(128)]
+    public string ExternalTransactionId { get; set; } = null!;
+
+    [Column("amount")]
+    public decimal Amount { get; set; }
+
+    [Column("status")]
+    [MaxLength(30)]
+    public string Status { get; set; } = "Success";
+
+    [Column("created_at")]
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }

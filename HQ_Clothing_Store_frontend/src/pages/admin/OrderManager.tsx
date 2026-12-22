@@ -7,12 +7,13 @@ import AdminSidebar from '../../components/AdminSidebar';
 import { OrderDetailModal, OrderStatusUpdateModal } from '../../components/OrderModal';
 import type { Order } from '../../components/OrderModal';
 import { API_BASE } from '../../services/api';
+import { getPaymentStatusMeta, isCurrentUserAdmin } from '../../utils/paymentStatus';
 
 const OrderManager = () => {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [orders, setOrders] = useState<Order[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
   const [isStatusModalOpen, setIsStatusModalOpen] = useState(false);
@@ -32,7 +33,28 @@ const OrderManager = () => {
   };
 
   useEffect(() => {
-    fetchOrders();
+    let cancelled = false;
+    axios
+      .get<Order[]>(`${API_BASE}/orders/admin/all`)
+      .then((response) => {
+        if (!cancelled) {
+          setOrders(response.data);
+        }
+      })
+      .catch((err) => {
+        console.error('Lỗi khi tải đơn hàng', err);
+        if (!cancelled) {
+          toast.error('Không thể tải danh sách đơn hàng');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleViewDetails = async (order: Order) => {
@@ -40,7 +62,7 @@ const OrderManager = () => {
       const res = await axios.get(`${API_BASE}/orders/${order.id}`);
       setSelectedOrder(res.data);
       setIsDetailModalOpen(true);
-    } catch (error) {
+    } catch {
       toast.error('Không thể tải chi tiết đơn hàng');
     }
   };
@@ -63,6 +85,11 @@ const OrderManager = () => {
     closeModals();
   };
 
+  const handleOrderReloaded = async (reloadedOrder: Order) => {
+    setSelectedOrder(reloadedOrder);
+    await fetchOrders();
+  };
+
   const filteredOrders = useMemo(() => orders.filter(o => {
     const term = searchTerm.toLowerCase();
     const matchesSearch = (o.orderCode || '').toLowerCase().includes(term) ||
@@ -77,9 +104,10 @@ const OrderManager = () => {
   const statusCounts = useMemo(() => ({
     all: orders.length,
     pending: orders.filter(o => o.status?.toLowerCase() === 'pending').length,
+    shipping: orders.filter(o => o.status?.toLowerCase() === 'shipping').length,
     success: orders.filter(o => o.status?.toLowerCase() === 'success').length,
     cancel: orders.filter(o => o.status?.toLowerCase() === 'cancel').length,
-    revenue: orders.filter(o => o.status?.toLowerCase() === 'success').reduce((sum, o) => sum + o.totalAmount, 0)
+    revenue: orders.filter(o => o.paymentStatus?.toLowerCase() === 'paid').reduce((sum, o) => sum + o.totalAmount, 0)
   }), [orders]);
 
   const getStatusColor = (status: string) => {
@@ -87,6 +115,8 @@ const OrderManager = () => {
     switch (normalized) {
       case 'success':
         return 'bg-green-50 text-green-600 border-green-200';
+      case 'shipping':
+        return 'bg-blue-50 text-blue-600 border-blue-200';
       case 'pending':
         return 'bg-yellow-50 text-yellow-600 border-yellow-200';
       case 'cancel':
@@ -103,6 +133,10 @@ const OrderManager = () => {
         return isActive 
           ? 'bg-yellow-50 border-yellow-600 shadow-md text-yellow-700'
           : 'bg-yellow-50 border-yellow-200 hover:border-yellow-300 text-yellow-600';
+      case 'Shipping':
+        return isActive
+          ? 'bg-blue-50 border-blue-600 shadow-md text-blue-700'
+          : 'bg-blue-50 border-blue-200 hover:border-blue-300 text-blue-600';
       case 'Success':
         return isActive
           ? 'bg-green-50 border-green-600 shadow-md text-green-700'
@@ -122,9 +156,11 @@ const OrderManager = () => {
     const normalized = status?.toLowerCase() || '';
     switch (normalized) {
       case 'success':
-        return 'Đã thanh toán';
+        return 'Hoàn thành';
+      case 'shipping':
+        return 'Đang giao hàng';
       case 'pending':
-        return 'Chờ thanh toán';
+        return 'Chờ xử lý';
       case 'cancel':
         return 'Đã hủy';
       default:
@@ -175,10 +211,11 @@ const OrderManager = () => {
             </div>
 
             {/* Filter Cards */}
-            <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 md:gap-6 mb-8 md:mb-10">
+            <div className="grid grid-cols-2 lg:grid-cols-6 gap-4 md:gap-6 mb-8 md:mb-10">
               {[
                 { status: null, label: 'Tất cả', count: statusCounts.all },
                 { status: 'Pending', label: 'Chờ xử lý', count: statusCounts.pending },
+                { status: 'Shipping', label: 'Đang giao', count: statusCounts.shipping },
                 { status: 'Success', label: 'Hoàn thành', count: statusCounts.success },
                 { status: 'Cancel', label: 'Đã hủy', count: statusCounts.cancel }
               ].map((card) => (
@@ -220,6 +257,7 @@ const OrderManager = () => {
                     <th className="px-6 py-4 text-left text-sm font-bold text-gray-700">Khách hàng</th>
                     <th className="px-6 py-4 text-left text-sm font-bold text-gray-700">Số điện thoại</th>
                     <th className="px-6 py-4 text-left text-sm font-bold text-gray-700">Tổng tiền</th>
+                    <th className="px-6 py-4 text-left text-sm font-bold text-gray-700">Thanh toán</th>
                     <th className="px-6 py-4 text-left text-sm font-bold text-gray-700">Trạng thái</th>
                     <th className="px-6 py-4 text-left text-sm font-bold text-gray-700">Ngày đặt</th>
                     <th className="px-6 py-4 text-left text-sm font-bold text-gray-700">Thao tác</th>
@@ -228,10 +266,12 @@ const OrderManager = () => {
                 <tbody>
                   {loading ? (
                     <tr>
-                      <td colSpan={7} className="text-center py-10 text-gray-400">Đang tải dữ liệu...</td>
+                      <td colSpan={8} className="text-center py-10 text-gray-400">Đang tải dữ liệu...</td>
                     </tr>
                   ) : filteredOrders.length > 0 ? (
-                    filteredOrders.map(order => (
+                    filteredOrders.map(order => {
+                      const paymentMeta = getPaymentStatusMeta(order.paymentStatus);
+                      return (
                       <tr key={order.id} className="border-b border-gray-100 hover:bg-gray-50 transition-colors">
                         <td className="px-6 py-4 text-sm font-bold text-teal-600">{order.orderCode}</td>
                         <td className="px-6 py-4 text-sm">
@@ -241,7 +281,13 @@ const OrderManager = () => {
                         <td className="px-6 py-4 text-sm text-gray-600">{order.phone}</td>
                         <td className="px-6 py-4 text-sm font-bold text-gray-900">{formatCurrency(order.totalAmount)}</td>
                         <td className="px-6 py-4">
-                          <span className={`inline-block px-3 py-1 rounded-full text-xs font-bold border ${getStatusColor(order.status)}`}>
+                          <div className="text-xs font-bold text-gray-700 mb-1">{order.paymentMethod || 'COD'}</div>
+                          <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-bold border whitespace-nowrap ${paymentMeta.colorClass}`}>
+                            {paymentMeta.label}
+                          </span>
+                        </td>
+                        <td className="px-6 py-4">
+                          <span className={`inline-block px-3 py-1 rounded-full text-xs font-bold border whitespace-nowrap ${getStatusColor(order.status)}`}>
                             {getStatusLabel(order.status)}
                           </span>
                         </td>
@@ -265,10 +311,11 @@ const OrderManager = () => {
                           </div>
                         </td>
                       </tr>
-                    ))
+                      );
+                    })
                   ) : (
                     <tr>
-                      <td colSpan={7} className="text-center py-10 text-gray-500 bg-gray-50 rounded-lg">
+                      <td colSpan={8} className="text-center py-10 text-gray-500 bg-gray-50 rounded-lg">
                         Không tìm thấy đơn hàng nào.
                       </td>
                     </tr>
@@ -289,6 +336,8 @@ const OrderManager = () => {
         formatDate={formatDate}
         getStatusColor={getStatusColor}
         getStatusLabel={getStatusLabel}
+        isAdmin={isCurrentUserAdmin()}
+        onOrderReloaded={handleOrderReloaded}
       />
 
       {/* Order Status Update Modal */}

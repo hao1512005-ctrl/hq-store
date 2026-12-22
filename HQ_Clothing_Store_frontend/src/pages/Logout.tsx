@@ -6,9 +6,10 @@ const Logout = () => {
   const navigate = useNavigate();
 
   useEffect(() => {
-    sessionStorage.removeItem("auth");
-    sessionStorage.removeItem("cart"); 
     sessionStorage.clear(); 
+    for (const key of ["auth", "token", "user", "userId"]) {
+      localStorage.removeItem(key);
+    }
 
     const timer = setTimeout(() => {
       navigate("/");

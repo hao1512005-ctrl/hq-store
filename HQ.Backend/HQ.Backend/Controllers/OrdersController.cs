@@ -1,13 +1,18 @@
-using DocumentFormat.OpenXml.InkML;
 using HQ.Backend.Data;
 using HQ.Backend.DTOs;
 using HQ.Backend.Models;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-//using DocumentFormat.OpenXml.Drawing.Diagrams;
+using Microsoft.Extensions.Configuration;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
 namespace HQ.Backend.Controllers
@@ -17,25 +22,126 @@ namespace HQ.Backend.Controllers
     public class OrdersController : ControllerBase
     {
         private readonly AppDbContext _context;
+        private readonly IConfiguration _configuration;
+        private static readonly Regex OrderCodeRegex = new(@"\b(HQ[A-Z0-9]+)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-        public OrdersController(AppDbContext context)
+        private static readonly Dictionary<string, HashSet<string>> AllowedTransitions = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Pending"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Shipping", "Success", "Cancel" },
+            ["Shipping"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Success", "Cancel" },
+            ["Success"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            ["Cancel"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        };
+
+        public OrdersController(AppDbContext context, IConfiguration configuration)
         {
             _context = context;
+            _configuration = configuration;
         }
 
+        private int? GetCurrentUserId()
+        {
+            var claim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            return int.TryParse(claim, out var id) ? id : null;
+        }
+
+        private static string NormalizePaymentMethod(string? method)
+        {
+            if (string.IsNullOrWhiteSpace(method)) return "COD";
+            var normalized = method.Trim().ToLowerInvariant();
+            return normalized switch
+            {
+                "qr" or "bank" => "QR",
+                "vnpay" => "VNPay",
+                "cod" => "COD",
+                _ => "COD"
+            };
+        }
+
+        private static string? NormalizeOrderStatus(string? status)
+        {
+            if (string.IsNullOrWhiteSpace(status)) return null;
+            return status.Trim().ToLowerInvariant() switch
+            {
+                "pending" => "Pending",
+                "shipping" => "Shipping",
+                "success" => "Success",
+                "cancel" => "Cancel",
+                _ => null
+            };
+        }
+
+        private async Task RestoreOrderStockAsync(int orderId)
+        {
+            var orderItems = await _context.OrderItems
+                .Where(oi => oi.OrderId == orderId)
+                .ToListAsync();
+
+            foreach (var item in orderItems)
+            {
+                var variant = await _context.ProductVariants.FindAsync(item.VariantId);
+                if (variant != null)
+                {
+                    variant.StockQuantity += item.Quantity;
+                    _context.ProductVariants.Update(variant);
+                }
+            }
+        }
+
+        private async Task ClearOrderedCartItemsAsync(int userId, int orderId)
+        {
+            var cart = await _context.Carts.FirstOrDefaultAsync(c => c.UserId == userId);
+            if (cart == null) return;
+
+            var orderedVariantIds = await _context.OrderItems
+                .Where(oi => oi.OrderId == orderId)
+                .Select(oi => oi.VariantId)
+                .ToListAsync();
+
+            var cartItemsToRemove = await _context.CartItems
+                .Where(ci => ci.CartId == cart.Id && orderedVariantIds.Contains(ci.VariantId))
+                .ToListAsync();
+
+            if (cartItemsToRemove.Any())
+            {
+                _context.CartItems.RemoveRange(cartItemsToRemove);
+            }
+        }
+
+        [Authorize]
         [HttpPost("create")]
         public async Task<IActionResult> CreateOrder([FromBody] CreateOrderRequest request)
         {
+            var currentUserId = GetCurrentUserId();
+            if (!User.IsInRole("Admin") && (!currentUserId.HasValue || (request.UserId > 0 && request.UserId != currentUserId.Value)))
+            {
+                return Forbid();
+            }
+
+            int effectiveUserId = currentUserId ?? request.UserId;
+
+            if (request.Items == null || !request.Items.Any())
+            {
+                return BadRequest(new { message = "Đơn hàng phải có ít nhất 1 sản phẩm!" });
+            }
+
+            if (request.Items.Any(i => i.Quantity <= 0))
+            {
+                return BadRequest(new { message = "Số lượng sản phẩm phải lớn hơn 0!" });
+            }
+
             using var transaction = await _context.Database.BeginTransactionAsync();
             try
             {
-                // 0. KIỂM TRA TỒN KHO (FIX: Kiểm tra trước khi tạo đơn)
-                if (request.Items == null || !request.Items.Any())
-                {
-                    return BadRequest(new { message = "Đơn hàng phải có ít nhất 1 sản phẩm!" });
-                }
+                var groupedItems = request.Items
+                    .GroupBy(i => i.VariantId)
+                    .Select(g => new { VariantId = g.Key, Quantity = g.Sum(x => x.Quantity) })
+                    .ToList();
 
-                foreach (var item in request.Items)
+                decimal subtotal = 0m;
+                var orderItems = new List<OrderItem>();
+
+                foreach (var item in groupedItems)
                 {
                     var variant = await _context.ProductVariants.FindAsync(item.VariantId);
                     if (variant == null)
@@ -49,21 +155,57 @@ namespace HQ.Backend.Controllers
                         await transaction.RollbackAsync();
                         return BadRequest(new { message = $"Sản phẩm '{variant.Color} - Size {variant.Size}' chỉ còn {variant.StockQuantity} sản phẩm, không đủ {item.Quantity}!" });
                     }
+
+                    // Trừ tồn kho ngay khi tạo đơn hợp lệ
+                    variant.StockQuantity -= item.Quantity;
+                    _context.ProductVariants.Update(variant);
+
+                    subtotal += variant.Price * item.Quantity;
+
+                    orderItems.Add(new OrderItem
+                    {
+                        VariantId = item.VariantId,
+                        Quantity = item.Quantity,
+                        PriceAtPurchase = variant.Price
+                    });
                 }
 
-                // 1. Tạo OrderCode dễ đọc (Ví dụ: HQ + Ngày giờ + 3 số ngẫu nhiên)
+                // Kiểm tra và tính lại voucher từ DB (không tin tổng tiền từ frontend)
+                decimal discountAmount = 0m;
+                if (!string.IsNullOrWhiteSpace(request.PromoCode))
+                {
+                    var now = DateTime.Now;
+                    var promoCode = request.PromoCode.Trim();
+                    var promotion = await _context.Promotions
+                        .FirstOrDefaultAsync(p => p.Code == promoCode && p.Status == 1 && p.StartDate <= now && p.EndDate >= now);
+
+                    if (promotion == null)
+                    {
+                        await transaction.RollbackAsync();
+                        return BadRequest(new { message = "Mã giảm giá không hợp lệ hoặc đã hết hạn!" });
+                    }
+
+                    discountAmount = promotion.DiscountType == "Percentage"
+                        ? Math.Round(subtotal * promotion.DiscountValue / 100m, 0, MidpointRounding.AwayFromZero)
+                        : Math.Min(promotion.DiscountValue, subtotal);
+                }
+
+                decimal finalTotal = Math.Max(0m, subtotal - discountAmount);
+                string paymentMethod = NormalizePaymentMethod(request.PaymentMethod);
                 string orderCode = "HQ" + DateTime.Now.ToString("yyMMddHHmm") + new Random().Next(100, 999);
 
                 var order = new Order
                 {
-                    UserId = request.UserId,
+                    UserId = effectiveUserId,
                     FullName = request.FullName,
                     Email = request.Email,
                     Phone = request.Phone,
                     Address = request.Address,
-                    TotalAmount = request.TotalAmount,
-                    OrderCode = orderCode, 
+                    TotalAmount = finalTotal,
+                    OrderCode = orderCode,
                     Status = "Pending",
+                    PaymentMethod = paymentMethod,
+                    PaymentStatus = "Unpaid",
                     OrderDate = DateTime.Now,
                     PaymentDate = null
                 };
@@ -71,28 +213,22 @@ namespace HQ.Backend.Controllers
                 _context.Orders.Add(order);
                 await _context.SaveChangesAsync();
 
-                // 2. Lưu chi tiết sản phẩm
-                if (request.Items != null && request.Items.Any())
+                foreach (var orderItem in orderItems)
                 {
-                    var orderItems = request.Items.Select(item => new OrderItem
-                    {
-                        OrderId = order.Id,
-                        VariantId = item.VariantId,
-                        Quantity = item.Quantity,
-                        PriceAtPurchase = item.PriceAtPurchase
-                    }).ToList();
-
-                    _context.OrderItems.AddRange(orderItems);
-                    await _context.SaveChangesAsync();
+                    orderItem.OrderId = order.Id;
                 }
+
+                _context.OrderItems.AddRange(orderItems);
+                await _context.SaveChangesAsync();
 
                 await transaction.CommitAsync();
 
-                // Trả về orderCode để Frontend hiển thị QR
                 return Ok(new
                 {
                     id = order.Id,
-                    orderCode = order.OrderCode
+                    orderCode = order.OrderCode,
+                    totalAmount = order.TotalAmount,
+                    paymentMethod = order.PaymentMethod
                 });
             }
             catch (Exception ex)
@@ -102,77 +238,217 @@ namespace HQ.Backend.Controllers
             }
         }
 
-
+        // Casso Webhook v1 (payload: { error, data: [...] }) sử dụng HTTP header "secure-token"
+        [AllowAnonymous]
         [HttpPost("webhook/casso")]
         public async Task<IActionResult> CassoWebhook([FromBody] CassoWebhookRequest request)
         {
-            // 1. Kiểm tra dữ liệu đầu vào
-            if (request?.data == null || !request.data.Any())
+            var expectedToken = _configuration["Casso:SecureToken"];
+            if (string.IsNullOrWhiteSpace(expectedToken))
             {
-                return BadRequest(new { error = 1, message = "Không có dữ liệu giao dịch" });
+                expectedToken = Environment.GetEnvironmentVariable("CASSO_SECURE_TOKEN");
+            }
+
+            if (string.IsNullOrWhiteSpace(expectedToken) ||
+                expectedToken.Contains("YOUR_", StringComparison.OrdinalIgnoreCase))
+            {
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = 1, message = "Casso webhook chưa được cấu hình." });
+            }
+
+            var providedToken = Request.Headers["secure-token"].FirstOrDefault();
+            if (string.IsNullOrWhiteSpace(providedToken) || !FixedTimeEquals(expectedToken, providedToken))
+            {
+                return Unauthorized(new { error = 1, message = "Unauthorized webhook" });
+            }
+
+            if (request == null || request.error != 0 || request.data == null || !request.data.Any())
+            {
+                return BadRequest(new { error = 1, message = "Không có dữ liệu giao dịch hợp lệ" });
             }
 
             using var dbTransaction = await _context.Database.BeginTransactionAsync();
+            var confirmedOrderIdsForCartClear = new List<(int UserId, int OrderId)>();
             try
             {
                 foreach (var transaction in request.data)
                 {
-                    string tranDescription = transaction.description?.ToUpper() ?? "";
-                    Console.WriteLine($"Đang xử lý giao dịch: {tranDescription} - Số tiền: {transaction.amount}");
-
-                    // 2. Tìm đơn hàng 'Pending' có OrderCode nằm trong nội dung chuyển khoản
-                    var matchedOrder = await _context.Set<Order>()
-                        .FirstOrDefaultAsync(o => o.Status == "Pending" &&
-                                                 tranDescription.Contains(o.OrderCode.ToUpper()));
-
-                    if (matchedOrder != null)
+                    if (transaction.amount <= 0)
                     {
-                        // FIX: Ki\u1ec3m tra t\u1ed3n kho v\u00e0 gi\u1ea3m stock khi xác nhận thanh toán
-                        var orderItems = await _context.OrderItems
-                            .Where(oi => oi.OrderId == matchedOrder.Id)
-                            .ToListAsync();
+                        await dbTransaction.RollbackAsync();
+                        return BadRequest(new { error = 1, message = "Số tiền giao dịch phải lớn hơn 0" });
+                    }
 
-                        foreach (var item in orderItems)
+                    var txId = !string.IsNullOrWhiteSpace(transaction.tid)
+                        ? transaction.tid.Trim()
+                        : (transaction.id?.Trim() ?? string.Empty);
+
+                    if (string.IsNullOrWhiteSpace(txId))
+                    {
+                        await dbTransaction.RollbackAsync();
+                        return BadRequest(new { error = 1, message = "Thiếu mã giao dịch (tid/id)" });
+                    }
+
+                    var existingTx = await _context.PaymentTransactions
+                        .FirstOrDefaultAsync(pt => pt.Provider == "Casso" && pt.ExternalTransactionId == txId);
+
+                    var description = transaction.description ?? string.Empty;
+                    var extractedCodes = OrderCodeRegex.Matches(description)
+                        .Select(m => m.Groups[1].Value.ToUpperInvariant())
+                        .Distinct()
+                        .ToList();
+
+                    Order? matchedOrder = null;
+                    if (extractedCodes.Count > 0)
+                    {
+                        matchedOrder = await _context.Orders
+                            .FirstOrDefaultAsync(o => extractedCodes.Contains(o.OrderCode.ToUpper()));
+                    }
+
+                    if (existingTx != null)
+                    {
+                        if (matchedOrder != null && existingTx.OrderId != matchedOrder.Id)
                         {
-                            var variant = await _context.ProductVariants.FindAsync(item.VariantId);
-                            if (variant == null)
-                            {
-                                await dbTransaction.RollbackAsync();
-                                return BadRequest(new { error = 1, message = "Sản phẩm không tồn tại" });
-                            }
-
-                            if (variant.StockQuantity < item.Quantity)
-                            {
-                                await dbTransaction.RollbackAsync();
-                                return BadRequest(new { error = 1, message = "Không đủ tồn kho để xác nhận thanh toán" });
-                            }
-
-                            // Giảm stock
-                            variant.StockQuantity -= item.Quantity;
-                            _context.ProductVariants.Update(variant);
+                            await dbTransaction.RollbackAsync();
+                            return Conflict(new { error = 1, message = "Mã giao dịch đã được sử dụng cho đơn hàng khác" });
                         }
+                        continue;
+                    }
 
-                        // 3. CẬP NHẬT TRẠNG THÁI
-                        matchedOrder.Status = "Success";
+                    if (matchedOrder == null)
+                    {
+                        continue;
+                    }
+
+                    if (!string.Equals(matchedOrder.PaymentMethod, "QR", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(matchedOrder.PaymentMethod, "Bank", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(matchedOrder.PaymentMethod, "Casso", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    if (!string.Equals(matchedOrder.Status, "Pending", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(matchedOrder.PaymentStatus, "Paid", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(matchedOrder.PaymentStatus, "NeedsReconciliation", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    if (transaction.amount != matchedOrder.TotalAmount)
+                    {
+                        matchedOrder.PaymentStatus = "NeedsReconciliation";
+                        _context.PaymentTransactions.Add(new PaymentTransaction
+                        {
+                            OrderId = matchedOrder.Id,
+                            Provider = "Casso",
+                            ExternalTransactionId = txId,
+                            Amount = transaction.amount,
+                            Status = "NeedsReconciliation",
+                            CreatedAt = DateTime.UtcNow
+                        });
+                        continue;
+                    }
+
+                    if (_context.Database.IsRelational())
+                    {
+                        var nowUtc = DateTime.UtcNow;
+                        int updatedRows = await _context.Database.ExecuteSqlInterpolatedAsync(
+                            $"UPDATE orders SET payment_status = 'Paid', payment_date = {nowUtc} WHERE id = {matchedOrder.Id} AND status = 'Pending' AND payment_status NOT IN ('Paid', 'NeedsReconciliation')");
+
+                        if (updatedRows == 0)
+                        {
+                            continue;
+                        }
+                    }
+                    else
+                    {
+                        // Chỉ xác nhận đã thanh toán; trạng thái giao hàng giữ Pending để Admin xử lý tiếp (Shipping -> Success).
+                        matchedOrder.PaymentStatus = "Paid";
                         matchedOrder.PaymentDate = DateTime.UtcNow;
+                    }
 
-                        Console.WriteLine($"Khớp thành công đơn hàng: {matchedOrder.OrderCode}, giảm stock xong");
+                    _context.PaymentTransactions.Add(new PaymentTransaction
+                    {
+                        OrderId = matchedOrder.Id,
+                        Provider = "Casso",
+                        ExternalTransactionId = txId,
+                        Amount = transaction.amount,
+                        Status = "Success",
+                        CreatedAt = DateTime.UtcNow
+                    });
+
+                    if (matchedOrder.UserId.HasValue)
+                    {
+                        confirmedOrderIdsForCartClear.Add((matchedOrder.UserId.Value, matchedOrder.Id));
                     }
                 }
 
-                // 4. Lưu tất cả thay đổi vào DB
                 await _context.SaveChangesAsync();
                 await dbTransaction.CommitAsync();
+
+                // Chỉ xóa giỏ hàng SAU KHI DB transaction thanh toán đã commit hoàn tất
+                if (confirmedOrderIdsForCartClear.Any())
+                {
+                    foreach (var (userId, orderId) in confirmedOrderIdsForCartClear)
+                    {
+                        await ClearOrderedCartItemsAsync(userId, orderId);
+                    }
+                    await _context.SaveChangesAsync();
+                }
+
                 return Ok(new { error = 0, message = "Xử lý thành công" });
+            }
+            catch (DbUpdateException)
+            {
+                await dbTransaction.RollbackAsync();
+                _context.ChangeTracker.Clear();
+
+                foreach (var transaction in request.data)
+                {
+                    var txId = !string.IsNullOrWhiteSpace(transaction.tid)
+                        ? transaction.tid.Trim()
+                        : (transaction.id?.Trim() ?? string.Empty);
+                    if (string.IsNullOrWhiteSpace(txId)) continue;
+
+                    var existing = await _context.PaymentTransactions
+                        .AsNoTracking()
+                        .FirstOrDefaultAsync(pt => pt.Provider == "Casso" && pt.ExternalTransactionId == txId);
+
+                    if (existing != null)
+                    {
+                        var extractedCodes = OrderCodeRegex.Matches(transaction.description ?? string.Empty)
+                            .Select(m => m.Groups[1].Value.ToUpperInvariant())
+                            .Distinct()
+                            .ToList();
+                        var matched = extractedCodes.Count > 0
+                            ? await _context.Orders.AsNoTracking().FirstOrDefaultAsync(o => extractedCodes.Contains(o.OrderCode.ToUpper()))
+                            : null;
+
+                        if (matched != null && existing.OrderId != matched.Id)
+                        {
+                            Console.WriteLine($"[Casso Webhook Conflict]: Transaction {txId} already belongs to another order.");
+                            return Conflict(new { error = 1, message = "Mã giao dịch đã được sử dụng cho đơn hàng khác" });
+                        }
+                    }
+                }
+
+                return Ok(new { error = 0, message = "Giao dịch đã được xử lý trước đó" });
             }
             catch (Exception ex)
             {
                 await dbTransaction.RollbackAsync();
                 Console.WriteLine($"[Casso Webhook Error]: {ex.Message}");
-                return StatusCode(500, new { error = 1, message = "Lỗi Database: " + ex.Message });
+                return StatusCode(500, new { error = 1, message = "Lỗi Database" });
             }
         }
 
+        private static bool FixedTimeEquals(string expected, string actual)
+        {
+            var expectedBytes = Encoding.UTF8.GetBytes(expected ?? string.Empty);
+            var actualBytes = Encoding.UTF8.GetBytes(actual ?? string.Empty);
+            return CryptographicOperations.FixedTimeEquals(expectedBytes, actualBytes);
+        }
+
+        [Authorize(Roles = "Admin")]
         [HttpGet("admin/all")]
         public async Task<IActionResult> GetAllOrders()
         {
@@ -189,6 +465,8 @@ namespace HQ.Backend.Controllers
                     o.Address,
                     o.TotalAmount,
                     o.Status,
+                    o.PaymentMethod,
+                    o.PaymentStatus,
                     o.OrderDate,
                     o.PaymentDate
                 })
@@ -197,9 +475,16 @@ namespace HQ.Backend.Controllers
             return Ok(orders);
         }
 
+        [Authorize]
         [HttpGet("user/{userId}")]
         public async Task<IActionResult> GetUserOrders(int userId)
         {
+            var currentUserId = GetCurrentUserId();
+            if (!User.IsInRole("Admin") && (!currentUserId.HasValue || currentUserId.Value != userId))
+            {
+                return Forbid();
+            }
+
             var orders = await _context.Orders
                 .Where(o => o.UserId == userId)
                 .OrderByDescending(o => o.OrderDate)
@@ -209,6 +494,8 @@ namespace HQ.Backend.Controllers
                     o.OrderCode,
                     o.TotalAmount,
                     o.Status,
+                    o.PaymentMethod,
+                    o.PaymentStatus,
                     o.OrderDate
                 })
                 .ToListAsync();
@@ -216,13 +503,20 @@ namespace HQ.Backend.Controllers
             return Ok(orders);
         }
 
+        [Authorize]
         [HttpGet("{id}")]
         public async Task<IActionResult> GetOrderById(int id)
         {
             var order = await _context.Orders.FirstOrDefaultAsync(o => o.Id == id);
-            
+
             if (order == null)
                 return NotFound(new { message = "Không tìm thấy đơn hàng" });
+
+            var currentUserId = GetCurrentUserId();
+            if (!User.IsInRole("Admin") && (!currentUserId.HasValue || order.UserId != currentUserId.Value))
+            {
+                return Forbid();
+            }
 
             var items = await _context.OrderItems
                 .Where(oi => oi.OrderId == id)
@@ -251,111 +545,279 @@ namespace HQ.Backend.Controllers
                 address = order.Address,
                 totalAmount = order.TotalAmount,
                 status = order.Status,
+                paymentMethod = order.PaymentMethod,
+                paymentStatus = order.PaymentStatus,
                 orderDate = order.OrderDate,
                 paymentDate = order.PaymentDate,
                 items = items
             });
         }
 
+        [Authorize(Roles = "Admin")]
         [HttpPut("{id}/status")]
         public async Task<IActionResult> UpdateOrderStatus(int id, [FromBody] UpdateOrderStatusRequest request)
         {
+            var targetStatus = NormalizeOrderStatus(request?.Status);
+            if (targetStatus == null)
+            {
+                return BadRequest(new { message = "Trạng thái không hợp lệ. Chỉ chấp nhận: Pending, Shipping, Success, Cancel." });
+            }
+
+            using var transaction = await _context.Database.BeginTransactionAsync();
             try
             {
-                var conn = _context.Database.GetDbConnection();
-                if (conn.State != System.Data.ConnectionState.Open)
-                    await conn.OpenAsync();
-
-                // 1. Cập nhật trạng thái đơn hàng
-                using var updateCmd = conn.CreateCommand();
-                updateCmd.CommandText = "UPDATE orders SET status = @status WHERE id = @id";
-
-                var pStatus = updateCmd.CreateParameter();
-                pStatus.ParameterName = "@status";
-                pStatus.Value = request.Status;
-                updateCmd.Parameters.Add(pStatus);
-
-                var pId = updateCmd.CreateParameter();
-                pId.ParameterName = "@id";
-                pId.Value = id;
-                updateCmd.Parameters.Add(pId);
-
-                var rowsAffected = await updateCmd.ExecuteNonQueryAsync();
-                if (rowsAffected == 0)
-                    return NotFound(new { message = "Không tìm thấy đơn hàng để cập nhật" });
-
-                // 2. Nếu thanh toán thành công, tự động dọn dẹp giỏ hàng của người dùng
-                if (request.Status == "Success")
+                var order = await _context.Orders.FindAsync(id);
+                if (order == null)
                 {
-                    using var getUserIdCmd = conn.CreateCommand();
-                    getUserIdCmd.CommandText = "SELECT user_id FROM orders WHERE id = @id";
+                    await transaction.RollbackAsync();
+                    return NotFound(new { message = "Không tìm thấy đơn hàng để cập nhật" });
+                }
 
-                    var pId2 = getUserIdCmd.CreateParameter();
-                    pId2.ParameterName = "@id";
-                    pId2.Value = id;
-                    getUserIdCmd.Parameters.Add(pId2);
+                var currentStatus = NormalizeOrderStatus(order.Status) ?? order.Status;
+                if (string.Equals(currentStatus, targetStatus, StringComparison.OrdinalIgnoreCase))
+                {
+                    await transaction.RollbackAsync();
+                    return BadRequest(new { message = $"Đơn hàng đã ở trạng thái '{targetStatus}'." });
+                }
 
-                    var userIdObj = await getUserIdCmd.ExecuteScalarAsync();
+                if (!AllowedTransitions.TryGetValue(currentStatus, out var validNext) || !validNext.Contains(targetStatus))
+                {
+                    await transaction.RollbackAsync();
+                    return BadRequest(new { message = $"Không thể chuyển trạng thái từ '{currentStatus}' sang '{targetStatus}'." });
+                }
 
-                    if (userIdObj != null && userIdObj != DBNull.Value)
+                if (targetStatus == "Cancel")
+                {
+                    await RestoreOrderStockAsync(order.Id);
+                }
+                else if (targetStatus == "Success")
+                {
+                    // Không tự động đánh dấu PaymentStatus = "Paid" khi Admin chuyển trạng thái giao hàng sang Success.
+                    // QR/VNPay chỉ được Paid qua callback hợp lệ từ provider; COD chỉ Paid qua endpoint xác nhận thu tiền.
+                    if (order.UserId.HasValue)
                     {
-                        int userId = Convert.ToInt32(userIdObj);
-
-                        using var clearCartCmd = conn.CreateCommand();
-                        clearCartCmd.CommandText = "DELETE FROM cart_items WHERE cart_id = (SELECT id FROM carts WHERE user_id = @userId) AND variant_id IN (SELECT variant_id FROM order_items WHERE order_id = @id)";
-
-                        var pUserId = clearCartCmd.CreateParameter();
-                        pUserId.ParameterName = "@userId";
-                        pUserId.Value = userId;
-                        clearCartCmd.Parameters.Add(pUserId);
-
-                        var pOrderId = clearCartCmd.CreateParameter();
-                        pOrderId.ParameterName = "@id";
-                        pOrderId.Value = id;
-                        clearCartCmd.Parameters.Add(pOrderId);
-
-                        await clearCartCmd.ExecuteNonQueryAsync();
+                        await ClearOrderedCartItemsAsync(order.UserId.Value, order.Id);
                     }
                 }
 
-                return Ok(new { message = "Cập nhật trạng thái đơn hàng thành công" });
+                order.Status = targetStatus;
+                _context.Orders.Update(order);
+                await _context.SaveChangesAsync();
+                await transaction.CommitAsync();
+
+                return Ok(new { message = "Cập nhật trạng thái đơn hàng thành công", status = order.Status, paymentStatus = order.PaymentStatus });
             }
             catch (Exception ex)
             {
+                await transaction.RollbackAsync();
                 return StatusCode(500, new { message = "Lỗi khi cập nhật trạng thái đơn hàng", error = ex.Message });
             }
         }
 
-        [HttpDelete("cleanup-unpaid")]
-        public async Task<IActionResult> CleanupUnpaidOrders()
+        [Authorize(Roles = "Admin")]
+        [HttpPut("{id}/confirm-cod-payment")]
+        public async Task<IActionResult> ConfirmCodPayment(int id)
         {
+            using var transaction = await _context.Database.BeginTransactionAsync();
             try
             {
-                var rowsAffected = await _context.Database.ExecuteSqlRawAsync(
-                    "UPDATE orders SET status = 'Cancel' WHERE status = 'Pending' AND order_date <= NOW() - INTERVAL 24 HOUR"
-                );
-
-                if (rowsAffected == 0)
+                var order = await _context.Orders.FindAsync(id);
+                if (order == null)
                 {
-                    return Ok(new { message = "Không có đơn hàng nào quá hạn cần xử lý." });
+                    await transaction.RollbackAsync();
+                    return NotFound(new { message = "Không tìm thấy đơn hàng" });
                 }
 
-                return Ok(new { message = $"Đã hủy thành công {rowsAffected} đơn hàng chưa thanh toán quá 24h và hoàn trả kho." });
+                if (!string.Equals(order.PaymentMethod, "COD", StringComparison.OrdinalIgnoreCase))
+                {
+                    await transaction.RollbackAsync();
+                    return BadRequest(new { message = "Chỉ đơn hàng COD mới được xác nhận thu tiền thủ công." });
+                }
+
+                if (string.Equals(order.PaymentStatus, "NeedsReconciliation", StringComparison.OrdinalIgnoreCase))
+                {
+                    await transaction.RollbackAsync();
+                    return Conflict(new { message = "Đơn hàng đang cần đối soát (NeedsReconciliation), không thể xác nhận thu tiền." });
+                }
+
+                if (string.Equals(order.Status, "Cancel", StringComparison.OrdinalIgnoreCase))
+                {
+                    await transaction.RollbackAsync();
+                    return BadRequest(new { message = "Không thể xác nhận thu tiền cho đơn hàng đã hủy." });
+                }
+
+                if (string.Equals(order.PaymentStatus, "Paid", StringComparison.OrdinalIgnoreCase))
+                {
+                    await transaction.RollbackAsync();
+                    return BadRequest(new { message = "Đơn hàng COD này đã được xác nhận thu tiền trước đó." });
+                }
+
+                order.PaymentStatus = "Paid";
+                order.PaymentDate ??= DateTime.UtcNow;
+
+                _context.PaymentTransactions.Add(new PaymentTransaction
+                {
+                    OrderId = order.Id,
+                    Provider = "COD",
+                    ExternalTransactionId = $"COD-{order.Id}",
+                    Amount = order.TotalAmount,
+                    Status = "Success",
+                    CreatedAt = DateTime.UtcNow
+                });
+
+                await _context.SaveChangesAsync();
+                await transaction.CommitAsync();
+
+                return Ok(new
+                {
+                    message = "Xác nhận đã thu tiền COD thành công.",
+                    status = order.Status,
+                    paymentStatus = order.PaymentStatus
+                });
             }
             catch (Exception ex)
             {
+                await transaction.RollbackAsync();
+                return StatusCode(500, new { message = "Lỗi khi xác nhận thu tiền COD", error = ex.Message });
+            }
+        }
+
+        [Authorize]
+        [HttpPut("{id}/cancel")]
+        public async Task<IActionResult> CancelOrderByUser(int id)
+        {
+            using var transaction = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                var order = await _context.Orders.FindAsync(id);
+                if (order == null)
+                {
+                    await transaction.RollbackAsync();
+                    return NotFound(new { message = "Không tìm thấy đơn hàng" });
+                }
+
+                var currentUserId = GetCurrentUserId();
+                if (!User.IsInRole("Admin") && (!currentUserId.HasValue || order.UserId != currentUserId.Value))
+                {
+                    await transaction.RollbackAsync();
+                    return Forbid();
+                }
+
+                if (!string.Equals(order.Status, "Pending", StringComparison.OrdinalIgnoreCase))
+                {
+                    await transaction.RollbackAsync();
+                    return BadRequest(new { message = "Chỉ có thể hủy đơn hàng khi đang ở trạng thái Chờ xử lý (Pending)." });
+                }
+
+                await RestoreOrderStockAsync(order.Id);
+                order.Status = "Cancel";
+                _context.Orders.Update(order);
+                await _context.SaveChangesAsync();
+                await transaction.CommitAsync();
+
+                return Ok(new { message = "Đã hủy đơn hàng và hoàn trả tồn kho thành công.", status = order.Status });
+            }
+            catch (Exception ex)
+            {
+                await transaction.RollbackAsync();
+                return StatusCode(500, new { message = "Lỗi khi hủy đơn hàng", error = ex.Message });
+            }
+        }
+
+        [Authorize(Roles = "Admin")]
+        [HttpDelete("cleanup-unpaid")]
+        public async Task<IActionResult> CleanupUnpaidOrders()
+        {
+            using var transaction = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                var cutoff = DateTime.Now.AddHours(-24);
+                var expiredOrders = await _context.Orders
+                    .Where(o => o.Status == "Pending" && o.PaymentStatus == "Unpaid" && o.OrderDate <= cutoff)
+                    .ToListAsync();
+
+                if (!expiredOrders.Any())
+                {
+                    await transaction.RollbackAsync();
+                    return Ok(new { message = "Không có đơn hàng nào quá hạn cần xử lý." });
+                }
+
+                foreach (var order in expiredOrders)
+                {
+                    await RestoreOrderStockAsync(order.Id);
+                    order.Status = "Cancel";
+                }
+
+                await _context.SaveChangesAsync();
+                await transaction.CommitAsync();
+
+                return Ok(new { message = $"Đã hủy thành công {expiredOrders.Count} đơn hàng chưa thanh toán quá 24h và hoàn trả kho." });
+            }
+            catch (Exception ex)
+            {
+                await transaction.RollbackAsync();
                 return StatusCode(500, new { message = "Lỗi khi xử lý đơn hàng quá hạn", error = ex.Message });
             }
         }
 
+        [Authorize(Roles = "Admin")]
         [HttpDelete("delete-canceled")]
         public async Task<IActionResult> DeleteCanceledOrders()
         {
+            using var transaction = await _context.Database.BeginTransactionAsync();
             try
             {
-                var rowsAffected = await _context.Database.ExecuteSqlRawAsync(
-                    "DELETE FROM orders WHERE status = 'Cancel'"
-                );
+                int rowsAffected;
+                if (_context.Database.IsRelational())
+                {
+                    // Xóa order_items thuộc nhóm đơn hợp lệ trước để tương thích cả FK ON DELETE RESTRICT lẫn CASCADE trên MySQL/MariaDB 10.4
+                    await _context.Database.ExecuteSqlRawAsync(
+                        @"DELETE oi FROM order_items oi
+                          INNER JOIN orders o ON oi.order_id = o.id
+                          WHERE o.status = 'Cancel'
+                            AND o.payment_status = 'Unpaid'
+                            AND NOT EXISTS (
+                                SELECT 1 FROM payment_transactions pt WHERE pt.order_id = o.id
+                            )"
+                    );
+
+                    rowsAffected = await _context.Database.ExecuteSqlRawAsync(
+                        @"DELETE FROM orders
+                          WHERE status = 'Cancel'
+                            AND payment_status = 'Unpaid'
+                            AND NOT EXISTS (
+                                SELECT 1 FROM payment_transactions pt WHERE pt.order_id = orders.id
+                            )"
+                    );
+                }
+                else
+                {
+                    var txOrderIds = await _context.PaymentTransactions
+                        .Select(pt => pt.OrderId)
+                        .Distinct()
+                        .ToListAsync();
+
+                    var deletableOrders = await _context.Orders
+                        .Where(o => o.Status == "Cancel"
+                            && o.PaymentStatus == "Unpaid"
+                            && !txOrderIds.Contains(o.Id))
+                        .ToListAsync();
+
+                    rowsAffected = deletableOrders.Count;
+                    if (rowsAffected > 0)
+                    {
+                        var deletableIds = deletableOrders.Select(o => o.Id).ToList();
+                        var deletableItems = await _context.OrderItems
+                            .Where(oi => deletableIds.Contains(oi.OrderId))
+                            .ToListAsync();
+
+                        _context.OrderItems.RemoveRange(deletableItems);
+                        _context.Orders.RemoveRange(deletableOrders);
+                        await _context.SaveChangesAsync();
+                    }
+                }
+
+                await transaction.CommitAsync();
 
                 if (rowsAffected == 0)
                 {
@@ -366,6 +828,7 @@ namespace HQ.Backend.Controllers
             }
             catch (Exception ex)
             {
+                await transaction.RollbackAsync();
                 return StatusCode(500, new { message = "Lỗi khi xóa đơn hàng đã hủy", error = ex.Message });
             }
         }

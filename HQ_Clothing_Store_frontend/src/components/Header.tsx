@@ -95,7 +95,7 @@ const Header = () => {
                   >
                     Tất cả sản phẩm
                   </button>
-                  {categories?.map((category: any) => (
+                  {categories?.map((category) => (
                     <button 
                       key={category.id}
                       onClick={() => {
@@ -140,7 +140,7 @@ const Header = () => {
                   </button>
 
                   {/* Map API */}
-                  {newsTitles?.slice(0, 5).map((news: any) => (
+                  {newsTitles?.slice(0, 5).map((news) => (
                     <button
                       key={news.id}
                       onClick={() => {

@@ -3,6 +3,27 @@ import { Package } from 'lucide-react';
 import { toast } from 'react-toastify';
 import axios from 'axios';
 import { API_BASE } from '../services/api';
+import {
+  canConfirmCodPayment,
+  executeConfirmCodPayment,
+  extractApiErrorMessage,
+  getPaymentStatusMeta,
+  isCurrentUserAdmin,
+} from '../utils/paymentStatus';
+
+export interface OrderItemSummary {
+  id?: number;
+  variantId?: number;
+  productId?: number;
+  productName?: string;
+  product?: { name?: string };
+  size?: string;
+  color?: string;
+  priceAtPurchase?: number;
+  price?: number;
+  quantity?: number;
+  image?: string;
+}
 
 export interface Order {
   id: number;
@@ -14,10 +35,12 @@ export interface Order {
   address: string;
   totalAmount: number;
   status: string;
+  paymentMethod?: string;
+  paymentStatus?: string;
   orderDate: string;
   paymentDate?: string;
-  items?: any[];
-  orderDetails?: any[];
+  items?: OrderItemSummary[];
+  orderDetails?: OrderItemSummary[];
 }
 
 interface OrderDetailModalProps {
@@ -29,6 +52,8 @@ interface OrderDetailModalProps {
   getStatusColor: (status: string) => string;
   getStatusLabel: (status: string) => string;
   onPayNow?: (order: Order) => void;
+  isAdmin?: boolean;
+  onOrderReloaded?: (reloadedOrder: Order) => void;
 }
 
 interface OrderStatusUpdateModalProps {
@@ -47,9 +72,43 @@ const OrderDetailModal = ({
   formatDate,
   getStatusColor,
   getStatusLabel,
-  onPayNow
+  onPayNow,
+  isAdmin,
+  onOrderReloaded
 }: OrderDetailModalProps) => {
+  const [isConfirmingCod, setIsConfirmingCod] = useState(false);
+
   if (!isOpen || !order) return null;
+
+  const adminFlag = isAdmin ?? isCurrentUserAdmin();
+  const paymentMeta = getPaymentStatusMeta(order.paymentStatus);
+  const showConfirmCodButton = canConfirmCodPayment(order, adminFlag);
+
+  const handleConfirmCod = async () => {
+    await executeConfirmCodPayment<Order>({
+      order,
+      isAdmin: adminFlag,
+      inFlight: isConfirmingCod,
+      setInFlight: setIsConfirmingCod,
+      confirmAction: (message) => window.confirm(message),
+      confirmCodApi: async (orderId) => {
+        await axios.put(`${API_BASE}/orders/${orderId}/confirm-cod-payment`);
+      },
+      reloadOrderApi: async (orderId) => {
+        const res = await axios.get<Order>(`${API_BASE}/orders/${orderId}`);
+        return res.data;
+      },
+      onSuccess: (reloadedOrder) => {
+        toast.success('Xác nhận đã thu tiền COD thành công');
+        if (onOrderReloaded) {
+          onOrderReloaded(reloadedOrder);
+        }
+      },
+      onError: (message) => {
+        toast.error(message);
+      },
+    });
+  };
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
@@ -107,6 +166,21 @@ const OrderDetailModal = ({
             </div>
           </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {order.paymentMethod && (
+              <div>
+                <div className="text-sm text-gray-600">Phương thức thanh toán</div>
+                <div className="text-sm font-bold text-gray-900">{order.paymentMethod}</div>
+              </div>
+            )}
+            <div>
+              <div className="text-sm text-gray-600">Trạng thái thanh toán</div>
+              <span className={`inline-block mt-1 px-3 py-1 rounded-full text-xs font-bold border ${paymentMeta.colorClass}`}>
+                {paymentMeta.label}
+              </span>
+            </div>
+          </div>
+
           {order.paymentDate && (
             <div>
               <div className="text-sm text-gray-600">Ngày thanh toán</div>
@@ -120,7 +194,7 @@ const OrderDetailModal = ({
           <div className="mb-8 border-t border-gray-100 pt-4">
             <div className="text-sm font-bold text-gray-900 mb-3">Sản phẩm trong đơn</div>
             <div className="space-y-3 max-h-40 overflow-y-auto pr-2 scrollbar-thin">
-              {((order.items || order.orderDetails) as any[]).map((item, idx) => (
+              {(order.items || order.orderDetails || []).map((item, idx) => (
                 <div key={idx} className="flex justify-between items-center bg-gray-50 p-3 rounded-lg border border-gray-100">
                   <div>
                     <div className="font-semibold text-sm text-gray-800 line-clamp-1">{item.productName || item.product?.name || 'Sản phẩm'}</div>
@@ -140,13 +214,23 @@ const OrderDetailModal = ({
         )}
 
         {/* Action Buttons */}
-        <div className="flex gap-3 mt-6">
+        <div className="flex flex-col sm:flex-row gap-3 mt-6">
           <button
             onClick={onClose}
-            className="flex-1 px-4 py-3 bg-gray-200 text-gray-800 rounded-lg font-bold hover:bg-gray-300 transition-colors"
+            disabled={isConfirmingCod}
+            className="flex-1 px-4 py-3 bg-gray-200 text-gray-800 rounded-lg font-bold hover:bg-gray-300 transition-colors disabled:opacity-50"
           >
             Đóng
           </button>
+          {showConfirmCodButton && (
+            <button
+              onClick={handleConfirmCod}
+              disabled={isConfirmingCod}
+              className="flex-1 px-4 py-3 bg-teal-600 text-white rounded-lg font-bold hover:bg-teal-700 transition-colors disabled:opacity-50 text-sm"
+            >
+              {isConfirmingCod ? 'Đang xác nhận...' : 'Xác nhận đã thu tiền COD'}
+            </button>
+          )}
           {onPayNow && order.status === 'Pending' && (
             <button
               onClick={() => onPayNow(order)}
@@ -184,9 +268,9 @@ const OrderStatusUpdateModal = ({
         onOrderUpdated({ ...order, status: newStatus });
       }
       onClose();
-    } catch (error) {
+    } catch (error: unknown) {
       console.error('Lỗi khi cập nhật trạng thái', error);
-      toast.error('Không thể cập nhật trạng thái đơn hàng');
+      toast.error(extractApiErrorMessage(error, 'Không thể cập nhật trạng thái đơn hàng'));
     } finally {
       setIsUpdating(false);
     }
@@ -223,8 +307,9 @@ const OrderStatusUpdateModal = ({
             className="w-full px-4 py-3 border border-gray-200 rounded-lg focus:ring-2 focus:ring-teal-500 focus:border-transparent outline-none"
           >
             <option value="">-- Chọn trạng thái --</option>
-            <option value="Pending">Chờ thanh toán</option>
-            <option value="Success">Đã thanh toán</option>
+            <option value="Pending">Chờ xử lý</option>
+            <option value="Shipping">Đang giao hàng</option>
+            <option value="Success">Hoàn thành</option>
             <option value="Cancel">Đã hủy</option>
           </select>
         </div>

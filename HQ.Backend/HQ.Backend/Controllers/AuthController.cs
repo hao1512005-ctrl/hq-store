@@ -1,16 +1,22 @@
-﻿﻿using Google.Apis.Auth;
+﻿using System.ComponentModel.DataAnnotations;
+using System.IdentityModel.Tokens.Jwt;
+using System.Net;
+using System.Net.Mail;
+using System.Security.Claims;
+using System.Text;
+using BCrypt.Net;
+using Google.Apis.Auth;
 using HQ.Backend.Data;
 using HQ.Backend.DTOs;
 using HQ.Backend.Models;
+using HQ.Backend.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity.Data;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using BCrypt.Net;
-using System.Net;
-using System.Net.Mail;
-using System.Collections.Concurrent;
 using Microsoft.Extensions.Configuration; // Đảm bảo có namespace này
+using Microsoft.IdentityModel.Tokens;
 
 namespace HQ.Backend.Controllers
 {
@@ -20,100 +26,107 @@ namespace HQ.Backend.Controllers
     {
         private readonly AppDbContext _context;
         private readonly IConfiguration _configuration; // Khai báo IConfiguration để đọc biến môi trường
-        private static readonly ConcurrentDictionary<string, (string Otp, DateTime Expiry, int FailedAttempts, User PendingUser)> _registerOtpStorage = new();
+        private readonly OtpChallengeStore<User> _registerOtpStorage;
 
         public class VerifyRegisterOtpDto { public string Email { get; set; } public string Otp { get; set; } }
 
         // Inject IConfiguration vào Constructor
-        public AuthController(AppDbContext context, IConfiguration configuration) 
+        public AuthController(
+            AppDbContext context,
+            IConfiguration configuration,
+            OtpChallengeStore<User> registerOtpStorage)
         { 
             _context = context; 
             _configuration = configuration;
+            _registerOtpStorage = registerOtpStorage;
         }
 
         [HttpPost("register")]
-        public async Task<IActionResult> Register([FromBody] User user)
+        public IActionResult Register()
         {
-            if (await _context.Users.AnyAsync(u => u.Email == user.Email))
-                return BadRequest(new { message = "Email đã được sử dụng!" });
-
-            user.Password = BCrypt.Net.BCrypt.HashPassword(user.Password);
-            user.CreatedAt = DateTime.Now;
-            user.Status = true;
-
-            _context.Users.Add(user);
-            await _context.SaveChangesAsync();
-            return Ok(new { message = "Đăng ký thành công!" });
+            return BadRequest(new { message = "Vui lòng đăng ký bằng luồng xác minh OTP." });
         }
 
         [HttpPost("send-register-otp")]
         public async Task<IActionResult> SendRegisterOtp([FromBody] User user)
         {
-            if (await _context.Users.AnyAsync(u => u.Email == user.Email))
+            if (user == null ||
+                string.IsNullOrWhiteSpace(user.Email) ||
+                !new EmailAddressAttribute().IsValid(user.Email) ||
+                string.IsNullOrWhiteSpace(user.Password) ||
+                user.Password.Length < 6 ||
+                string.IsNullOrWhiteSpace(user.FullName))
+            {
+                return BadRequest(new { message = "Vui lòng cung cấp email hợp lệ, họ tên và mật khẩu ít nhất 6 ký tự." });
+            }
+
+            var email = user.Email.Trim();
+            if (await _context.Users.AnyAsync(u => u.Email == email))
                 return BadRequest(new { message = "Email đã được sử dụng!" });
 
-            string otp = new Random().Next(100000, 999999).ToString();
-            
-            user.Password = BCrypt.Net.BCrypt.HashPassword(user.Password);
-            user.CreatedAt = DateTime.Now;
-            user.Status = true;
-            user.Role = "Customer";
+            var pendingUser = new User
+            {
+                Email = email,
+                Password = BCrypt.Net.BCrypt.HashPassword(user.Password),
+                FullName = user.FullName.Trim(),
+                CreatedAt = DateTime.UtcNow,
+                Status = true,
+                Role = "Customer",
+                AuthProvider = "local"
+            };
 
-            // Clear any existing OTP for this email to avoid conflicts
-            _registerOtpStorage.TryRemove(user.Email, out _);
-            
-            // Store new OTP with fresh expiry time
-            _registerOtpStorage[user.Email] = (otp, DateTime.Now.AddMinutes(5), 0, user);
+            var issue = _registerOtpStorage.Issue(
+                email,
+                pendingUser,
+                TimeSpan.FromMinutes(5),
+                TimeSpan.FromSeconds(60));
 
-            // Bật lại hàm gửi mail qua API Brevo
-            bool isSent = await SendEmailAsync(user.Email, "[H&Q Store] Mã OTP Xác Thực Đăng Ký Tài Khoản", otp);
+            if (issue.Status == OtpIssueStatus.Cooldown)
+            {
+                return StatusCode(StatusCodes.Status429TooManyRequests, new { message = "Vui lòng chờ trước khi yêu cầu mã OTP mới." });
+            }
 
-            // In log để bạn kiểm soát hệ thống trên Railway
-            Console.WriteLine($"====== [DỰ ÁN H&Q STORE] OTP CỦA {user.Email} LÀ: {otp} ======");
-
+            bool isSent = await SendEmailAsync(email, "[H&Q Store] Mã OTP Xác Thực Đăng Ký Tài Khoản", issue.Code!);
             if (isSent) 
             {
                 return Ok(new { message = "Mã OTP đã được gửi thật qua API Brevo!" });
             }
-            
-            return StatusCode(500, new { message = "Gửi mail thất bại từ Mail Server Brevo API!" });
+
+            _registerOtpStorage.Remove(email);
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "Dịch vụ gửi email chưa được cấu hình hoặc đang lỗi." });
         }
 
         [HttpPost("verify-register-otp")]
         public async Task<IActionResult> VerifyRegisterOtp([FromBody] VerifyRegisterOtpDto request)
         {
-            // Check if email already exists in database (account already created)
-            if (await _context.Users.AnyAsync(u => u.Email == request.Email))
+            if (request == null || string.IsNullOrWhiteSpace(request.Email))
             {
-                _registerOtpStorage.TryRemove(request.Email, out _);
+                return BadRequest(new { message = "Email và mã OTP là bắt buộc." });
+            }
+
+            var email = request.Email.Trim();
+
+            // Check if email already exists in database (account already created)
+            if (await _context.Users.AnyAsync(u => u.Email == email))
+            {
+                _registerOtpStorage.Remove(email);
                 return BadRequest(new { message = "Tài khoản này đã tồn tại. Vui lòng đăng nhập!" });
             }
 
-            if (!_registerOtpStorage.TryGetValue(request.Email, out var data))
-                return BadRequest(new { message = "OTP không tồn tại. Vui lòng gửi mã OTP mới!" });
-
-            if (DateTime.Now > data.Expiry)
+            var status = _registerOtpStorage.Validate(email, request.Otp, true, out var pendingUser);
+            if (status != OtpValidationStatus.Valid || pendingUser == null)
             {
-                _registerOtpStorage.TryRemove(request.Email, out _);
-                return BadRequest(new { message = "Mã OTP đã hết hạn. Vui lòng gửi mã OTP mới!" });
-            }
-
-            if (data.Otp != request.Otp)
-            {
-                int failedAttempts = data.FailedAttempts + 1;
-                if (failedAttempts >= 5)
+                return status switch
                 {
-                    _registerOtpStorage.TryRemove(request.Email, out _);
-                    return BadRequest(new { message = "Bạn đã nhập sai quá 5 lần. Mã OTP đã bị hủy! Vui lòng gửi mã OTP mới!" });
-                }
-                _registerOtpStorage[request.Email] = (data.Otp, data.Expiry, failedAttempts, data.PendingUser);
-                return BadRequest(new { message = $"Mã OTP không đúng. Bạn còn {5 - failedAttempts} lần thử." });
+                    OtpValidationStatus.Expired => BadRequest(new { message = "Mã OTP đã hết hạn. Vui lòng gửi mã mới." }),
+                    OtpValidationStatus.AttemptsExceeded => StatusCode(StatusCodes.Status429TooManyRequests, new { message = "Mã OTP đã bị hủy do nhập sai quá nhiều lần." }),
+                    OtpValidationStatus.NotFound => BadRequest(new { message = "OTP không tồn tại. Vui lòng gửi mã mới." }),
+                    _ => BadRequest(new { message = "Mã OTP không hợp lệ." })
+                };
             }
 
-            _context.Users.Add(data.PendingUser);
+            _context.Users.Add(pendingUser);
             await _context.SaveChangesAsync();
-
-            _registerOtpStorage.TryRemove(request.Email, out _);
 
             return Ok(new { message = "Đăng ký thành công!" });
         }
@@ -139,15 +152,13 @@ namespace HQ.Backend.Controllers
                 await _context.SaveChangesAsync();
             }
 
-            Console.WriteLine($"User Role: {user.Role}"); 
-
-            var fakeToken = "HQ-STORE-TOKEN-" + Guid.NewGuid().ToString();
             var userRole = user.Role ?? "Customer";
+            var token = GenerateJwtToken(user);
 
             return Ok(new
             {
                 message = "Đăng nhập thành công!",
-                token = fakeToken,
+                token = token,
                 user = new
                 {
                     id = user.Id,
@@ -166,11 +177,27 @@ namespace HQ.Backend.Controllers
         {
             try
             {
+                if (request == null || string.IsNullOrWhiteSpace(request.Token))
+                {
+                    return BadRequest(new { message = "Google credential là bắt buộc." });
+                }
+
+                var googleClientId = _configuration["Google:ClientId"];
+                if (string.IsNullOrWhiteSpace(googleClientId))
+                {
+                    return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "Đăng nhập Google chưa được cấu hình." });
+                }
+
                 var settings = new GoogleJsonWebSignature.ValidationSettings()
                 {
-                    Audience = new List<string> { "991505623424-nku31al8k2k1ajf7ad8l4b2piuft8ccf.apps.googleusercontent.com" }
+                    Audience = new List<string> { googleClientId }
                 };
                 var payload = await GoogleJsonWebSignature.ValidateAsync(request.Token, settings);
+                if (!payload.EmailVerified)
+                {
+                    return Unauthorized(new { message = "Email Google chưa được xác minh." });
+                }
+
                 var user = await _context.Users.FirstOrDefaultAsync(u => u.Email == payload.Email);
                 if (user == null)
                 {
@@ -190,6 +217,10 @@ namespace HQ.Backend.Controllers
                     _context.Users.Add(user);
                     await _context.SaveChangesAsync();
                 }
+                else if (!user.Status)
+                {
+                    return Unauthorized(new { message = "Tài khoản của bạn đã bị khóa." });
+                }
                 else if (string.IsNullOrEmpty(user.Role))
                 {
                     user.Role = "Customer";
@@ -200,7 +231,7 @@ namespace HQ.Backend.Controllers
                 return Ok(new
                 {
                     message = "Đăng nhập Google thành công",
-                    token = "HQ-STORE-GOOGLE-TOKEN-" + Guid.NewGuid().ToString(),
+                    token = GenerateJwtToken(user),
                     user = new
                     {
                         id = user.Id,
@@ -215,10 +246,12 @@ namespace HQ.Backend.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = "Xác thực Google thất bại", error = ex.Message });
+                Console.WriteLine($"[Google Login Error]: {ex.Message}");
+                return BadRequest(new { message = "Xác thực Google thất bại." });
             }
         }
 
+        [Authorize(Roles = "Admin")]
         [HttpGet("verify-admin/{id}")]
         public async Task<IActionResult> VerifyAdmin(int id)
         {
@@ -241,7 +274,9 @@ namespace HQ.Backend.Controllers
                 // Đọc API Key từ Biến môi trường (Railway hoặc file cấu hình local)
                 string brevoApiKey = _configuration["Brevo:ApiKey"];
 
-                if (string.IsNullOrEmpty(brevoApiKey))
+                if (string.IsNullOrWhiteSpace(brevoApiKey) ||
+                    brevoApiKey.Contains("YOUR_", StringComparison.OrdinalIgnoreCase) ||
+                    brevoApiKey.Contains("PLACEHOLDER", StringComparison.OrdinalIgnoreCase))
                 {
                     Console.WriteLine("[Brevo Error]: Không tìm thấy API Key trong cấu hình hệ thống!");
                     return false;
@@ -281,6 +316,41 @@ namespace HQ.Backend.Controllers
                 Console.WriteLine("[Brevo API Exception]: " + ex.Message);
                 return false;
             }
+        }
+
+        private string GenerateJwtToken(User user)
+        {
+            var jwtSecret = _configuration["Jwt:Secret"];
+            if (string.IsNullOrWhiteSpace(jwtSecret))
+            {
+                jwtSecret = Environment.GetEnvironmentVariable("JWT_SECRET")
+                    ?? throw new InvalidOperationException("JWT Secret is not configured.");
+            }
+
+            var jwtIssuer = _configuration["Jwt:Issuer"] ?? "HQ.Backend";
+            var jwtAudience = _configuration["Jwt:Audience"] ?? "HQ.Frontend";
+            var expireMinutes = int.TryParse(_configuration["Jwt:ExpireMinutes"], out var mins) ? mins : 1440;
+
+            var claims = new List<Claim>
+            {
+                new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
+                new Claim(ClaimTypes.Email, user.Email ?? string.Empty),
+                new Claim(ClaimTypes.Name, user.FullName ?? user.Email ?? string.Empty),
+                new Claim(ClaimTypes.Role, string.IsNullOrWhiteSpace(user.Role) ? "Customer" : user.Role)
+            };
+
+            var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret));
+            var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
+
+            var token = new JwtSecurityToken(
+                issuer: jwtIssuer,
+                audience: jwtAudience,
+                claims: claims,
+                expires: DateTime.UtcNow.AddMinutes(expireMinutes),
+                signingCredentials: creds
+            );
+
+            return new JwtSecurityTokenHandler().WriteToken(token);
         }
     }
 }

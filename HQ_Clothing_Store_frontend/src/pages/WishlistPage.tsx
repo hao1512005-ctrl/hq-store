@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Heart, ShoppingCart } from "lucide-react";
 import { useProducts, useCart } from "../services/hooks";
 import type { Product, Variant } from "../services/api";
@@ -26,46 +26,54 @@ const WishlistPage = () => {
   const { products, loading, error } = useProducts();
   const { addToCart, isAdding } = useCart();
 
-  const [wishlistVariantIds, setWishlistVariantIds] = useState<number[]>([]);
-  const [wishlistItems, setWishlistItems] = useState<WishlistItem[]>([]);
-
   const getUserId = () => {
     const auth = sessionStorage.getItem("auth");
     if (auth) {
       try {
         const parsed = JSON.parse(auth);
         return parsed.user?.id || parsed.user?.Id;
-      } catch (e) {}
+      } catch {
+        return Number(sessionStorage.getItem("userId")) || null;
+      }
     }
     return Number(sessionStorage.getItem("userId")) || null;
   };
 
-  useEffect(() => {
-    const userId = getUserId();
-    if (userId) {
-      axios.get(`${API_BASE}/wishlist/${userId}`)
-        .then((res) => {
-          setWishlistVariantIds(res.data);
-          sessionStorage.setItem("wishlistVariantIds", JSON.stringify(res.data));
-        })
-        .catch((err) => {
-          console.error("Lỗi lấy danh sách yêu thích:", err);
-        });
-    } else {
-      const stored = sessionStorage.getItem("wishlistVariantIds");
-      let variantIds = DEFAULT_WISHLIST;
-      if (stored && stored !== "undefined") {
-        try {
-          variantIds = JSON.parse(stored) as number[];
-        } catch (e) {
-          console.error("Lỗi parse wishlist", e);
-        }
+  const [wishlistVariantIds, setWishlistVariantIds] = useState<number[]>(() => {
+    if (getUserId()) return DEFAULT_WISHLIST;
+    const stored = sessionStorage.getItem("wishlistVariantIds");
+    if (stored && stored !== "undefined") {
+      try {
+        return JSON.parse(stored) as number[];
+      } catch (e) {
+        console.error("Lỗi parse wishlist", e);
       }
-      setWishlistVariantIds(variantIds);
     }
-  }, []);
+    return DEFAULT_WISHLIST;
+  });
 
   useEffect(() => {
+    const userId = getUserId();
+    if (!userId) return;
+
+    let cancelled = false;
+    axios.get(`${API_BASE}/wishlist/${userId}`)
+      .then((res) => {
+        if (!cancelled) {
+          setWishlistVariantIds(res.data);
+          sessionStorage.setItem("wishlistVariantIds", JSON.stringify(res.data));
+        }
+      })
+      .catch((err) => {
+        console.error("Lỗi lấy danh sách yêu thích:", err);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const wishlistItems = useMemo(() => {
     const items: WishlistItem[] = [];
 
     products.forEach((product: Product) => {
@@ -86,7 +94,7 @@ const WishlistPage = () => {
       });
     });
 
-    setWishlistItems(items);
+    return items;
   }, [products, wishlistVariantIds]);
 
   const saveWishlist = (variantIds: number[]) => {
@@ -122,7 +130,7 @@ const WishlistPage = () => {
       toast.success(`Đã thêm "${productName}" vào giỏ hàng!`, {
         icon: <ShoppingCart size={18} className="text-green-500" />
       });
-    } catch (err) {
+    } catch {
       toast.error("Không thể thêm vào giỏ hàng. Vui lòng thử lại.");
     }
   };

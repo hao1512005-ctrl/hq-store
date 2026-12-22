@@ -1,8 +1,9 @@
 import { useState, useEffect, useMemo } from "react";
-import { ChevronDown, Star, X } from "lucide-react";
+import { ChevronDown, Search, Star, X } from "lucide-react";
 import type { Product } from "../services/api";
 
 export interface FilterState {
+  search: string;
   sizes: string[];
   colors: string[];
   minPrice: number;
@@ -19,6 +20,7 @@ interface SidebarFiltersProps {
 
 const SidebarFilters = ({ products, onFilterChange, loading = false }: SidebarFiltersProps) => {
   const [openMenus, setOpenMenus] = useState<string[]>(["Kích thước", "Khoảng giá"]);
+  const [searchTerm, setSearchTerm] = useState<string>("");
   const [selectedSizes, setSelectedSizes] = useState<string[]>([]);
   const [selectedColors, setSelectedColors] = useState<string[]>([]);
   const [priceRange, setPriceRange] = useState<{ min: number; max: number }>({ min: 0, max: 2000000 });
@@ -95,6 +97,7 @@ const SidebarFilters = ({ products, onFilterChange, loading = false }: SidebarFi
 
   useEffect(() => {
     onFilterChange({
+      search: searchTerm,
       sizes: selectedSizes,
       colors: selectedColors,
       minPrice: priceRange.min,
@@ -102,7 +105,7 @@ const SidebarFilters = ({ products, onFilterChange, loading = false }: SidebarFi
       status: selectedStatus,
       minRating: selectedRating,
     });
-  }, [selectedSizes, selectedColors, priceRange, selectedStatus, selectedRating, onFilterChange]);
+  }, [searchTerm, selectedSizes, selectedColors, priceRange, selectedStatus, selectedRating, onFilterChange]);
 
   const handleSizeToggle = (size: string) => {
     setSelectedSizes(prev => 
@@ -134,6 +137,7 @@ const SidebarFilters = ({ products, onFilterChange, loading = false }: SidebarFi
   };
 
   const clearAllFilters = () => {
+    setSearchTerm("");
     setSelectedSizes([]);
     setSelectedColors([]);
     setSelectedStatus([]);
@@ -141,7 +145,7 @@ const SidebarFilters = ({ products, onFilterChange, loading = false }: SidebarFi
     setSelectedRating(null);
   };
 
-  const activeFilterCount = selectedSizes.length + selectedColors.length + selectedStatus.length + (selectedRating ? 1 : 0);
+  const activeFilterCount = (searchTerm.trim() ? 1 : 0) + selectedSizes.length + selectedColors.length + selectedStatus.length + (selectedRating ? 1 : 0);
 
   return (
     <div className="w-full lg:min-w-60 space-y-2 pb-6 lg:pb-20 bg-white p-4 lg:p-0 rounded-xl lg:rounded-none border border-gray-100 lg:border-0 shadow-xs lg:shadow-none">
@@ -158,6 +162,30 @@ const SidebarFilters = ({ products, onFilterChange, loading = false }: SidebarFi
             Xóa hết ({activeFilterCount})
           </button>
         )}
+      </div>
+
+      {/* --- TÌM KIẾM TỪ KHÓA --- */}
+      <div className="mb-3 pb-3 border-b border-gray-50">
+        <div className="relative flex items-center">
+          <Search size={14} className="absolute left-3 text-gray-400" />
+          <input
+            type="text"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Tìm tên sản phẩm..."
+            className="w-full pl-8 pr-7 py-2 text-xs border border-gray-200 rounded-lg outline-none focus:border-black transition-colors"
+          />
+          {searchTerm && (
+            <button
+              type="button"
+              onClick={() => setSearchTerm("")}
+              className="absolute right-2 text-gray-400 hover:text-black cursor-pointer"
+              aria-label="Xóa từ khóa"
+            >
+              <X size={12} />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* --- KÍCH THƯỚC --- */}

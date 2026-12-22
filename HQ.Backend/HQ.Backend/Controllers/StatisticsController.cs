@@ -1,4 +1,5 @@
 using HQ.Backend.Data;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Globalization;
@@ -7,6 +8,7 @@ namespace HQ.Backend.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize(Roles = "Admin")]
     public class StatisticsController : ControllerBase
     {
         private readonly AppDbContext _context;
@@ -25,6 +27,10 @@ namespace HQ.Backend.Controllers
                 .Where(o => o.OrderDate >= startDate)
                 .ToListAsync();
 
+            var paidOrders = orders
+                .Where(o => string.Equals(o.PaymentStatus, "Paid", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
             var customers = await _context.Users
                 .Where(u => u.Role == "Customer")
                 .ToListAsync();
@@ -32,12 +38,12 @@ namespace HQ.Backend.Controllers
             var products = await _context.Products.ToListAsync();
             var categories = await _context.Categories.ToListAsync();
 
-            var totalRevenue = orders.Sum(o => o.TotalAmount);
+            var totalRevenue = paidOrders.Sum(o => o.TotalAmount);
             var totalOrders = orders.Count;
             var totalCustomers = customers.Count;
-            var avgOrderValue = totalOrders > 0 ? totalRevenue / totalOrders : 0;
+            var avgOrderValue = paidOrders.Count > 0 ? totalRevenue / paidOrders.Count : 0;
 
-            var revenueTrend = orders
+            var revenueTrend = paidOrders
                 .GroupBy(o => o.OrderDate.Date)
                 .Select(g => new RevenueTrendDto
                 {
@@ -58,7 +64,7 @@ namespace HQ.Backend.Controllers
             var vipCustomers = customers
                 .Select(customer =>
                 {
-                    var customerOrders = orders.Where(o => o.UserId == customer.Id).ToList();
+                    var customerOrders = paidOrders.Where(o => o.UserId == customer.Id).ToList();
 
                     return new VipCustomerDto
                     {

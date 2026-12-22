@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -53,11 +53,12 @@ namespace HQ.Backend.Helpers
             StringBuilder data = new StringBuilder();
             foreach (KeyValuePair<string, string> kv in _responseData)
             {
-                if (!string.IsNullOrEmpty(kv.Value) && kv.Key != "vnp_SecureHash")
+                if (!string.IsNullOrEmpty(kv.Value) && kv.Key != "vnp_SecureHash" && kv.Key != "vnp_SecureHashType")
                 {
                     data.Append(WebUtility.UrlEncode(kv.Key) + "=" + WebUtility.UrlEncode(kv.Value) + "&");
                 }
             }
+            if (data.Length == 0) return false;
             string checkData = data.ToString().Remove(data.Length - 1);
             string myChecksum = HmacSHA512(secretKey, checkData);
             return myChecksum.Equals(inputHash, StringComparison.InvariantCultureIgnoreCase);

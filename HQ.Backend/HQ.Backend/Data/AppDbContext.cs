@@ -1,4 +1,4 @@
-﻿using HQ.Backend.Models;
+using HQ.Backend.Models;
 using Microsoft.EntityFrameworkCore;
 
 namespace HQ.Backend.Data
@@ -21,5 +21,15 @@ namespace HQ.Backend.Data
         public DbSet<Order> Orders { get; set; }
         public DbSet<OrderItem> OrderItems { get; set; }
         public DbSet<Supplier> Suppliers { get; set; }
+        public DbSet<PaymentTransaction> PaymentTransactions { get; set; }
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            base.OnModelCreating(modelBuilder);
+
+            modelBuilder.Entity<PaymentTransaction>()
+                .HasIndex(pt => new { pt.Provider, pt.ExternalTransactionId })
+                .IsUnique();
+        }
     }
 }

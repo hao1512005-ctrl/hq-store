@@ -27,7 +27,7 @@ import {
   FiPackage,
 } from 'react-icons/fi';
 import AdminSidebar from '../../components/AdminSidebar';
-import { statsApi, API_BASE } from '../../services/api';
+import { statsApi } from '../../services/api';
 
 interface RevenueTrendItem {
   day: string;
@@ -107,51 +107,11 @@ const Statistics = () => {
 
       const response = await statsApi.getDashboard(range);
 
-      // Fetch orders để tính doanh thu chỉ từ các đơn đã thanh toán
-      let paidOrdersRevenue = 0;
-      let paidOrdersCount = 0;
-      try {
-        const ordersResponse = await axios.get(`${API_BASE}/orders/admin/all`);
-        const orders = ordersResponse.data || [];
-        
-        // Tính ngày bắt đầu dựa trên range
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        let startDate = new Date(today);
-        
-        if (range === '7days') {
-          startDate.setDate(today.getDate() - 7);
-        } else if (range === '30days') {
-          startDate.setDate(today.getDate() - 30);
-        } else if (range === '3months') {
-          startDate.setMonth(today.getMonth() - 3);
-        } else if (range === 'thisyear') {
-          startDate.setFullYear(today.getFullYear(), 0, 1);
-        }
-
-        // Filter chỉ lấy đơn hàng có status = 'Success' và nằm trong khoảng thời gian
-        const paidOrders = orders.filter((order: any) => {
-          if (order.status !== 'Success') return false;
-          
-          if (!order.orderDate) return false;
-          const orderDate = new Date(order.orderDate);
-          if (isNaN(orderDate.getTime())) return false;
-          orderDate.setHours(0, 0, 0, 0);
-          
-          return orderDate >= startDate && orderDate <= today;
-        });
-        
-        paidOrdersRevenue = paidOrders.reduce((sum: number, order: any) => sum + (order.totalAmount || 0), 0);
-        paidOrdersCount = paidOrders.length;
-      } catch (err) {
-        console.error('Lỗi khi fetch orders:', err);
-      }
-
       setStats({
-        totalRevenue: paidOrdersRevenue || Number(response.totalRevenue || 0),
-        totalOrders: paidOrdersCount || Number(response.totalOrders || 0),
+        totalRevenue: Number(response.totalRevenue || 0),
+        totalOrders: Number(response.totalOrders || 0),
         totalCustomers: Number(response.totalCustomers || 0),
-        avgOrderValue: paidOrdersCount > 0 ? paidOrdersRevenue / paidOrdersCount : Number(response.avgOrderValue || 0),
+        avgOrderValue: Number(response.avgOrderValue || 0),
         totalProducts: Number(response.totalProducts || 0),
         revenueTrend: Array.isArray(response.revenueTrend) ? response.revenueTrend : [],
         categoryDistribution: Array.isArray(response.categoryDistribution) ? response.categoryDistribution : [],

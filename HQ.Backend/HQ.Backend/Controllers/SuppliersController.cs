@@ -1,6 +1,7 @@
 using HQ.Backend.Data;
 using HQ.Backend.DTOs;
 using HQ.Backend.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -9,6 +10,7 @@ namespace HQ.Backend.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize(Roles = "Admin")]
     public class SuppliersController : ControllerBase
     {
         private readonly AppDbContext _context;

@@ -82,16 +82,29 @@ const CartPage = () => {
     }
   };
 
-  const handleQuantity = (id: number, newQuantity: number) => {
+  const handleQuantity = async (id: number, newQuantity: number) => {
     if (!cart) return;
 
+    const targetItem = cart.items.find(item => item.id === id);
+    if (!targetItem) return;
+
     const qty = Math.max(newQuantity, 1);
-    const updatedItems = cart.items.map(item =>
-      item.id === id
-        ? { ...item, quantity: qty, total: qty * item.price }
-        : item
-    );
-    setCart({ ...cart, items: updatedItems });
+    if (targetItem.stockQuantity !== undefined && qty > targetItem.stockQuantity) {
+      alert(`Số lượng trong kho không đủ! Chỉ còn ${targetItem.stockQuantity} sản phẩm.`);
+      return;
+    }
+
+    try {
+      await cartApi.updateQuantity(id, qty);
+      const updatedItems = cart.items.map(item =>
+        item.id === id
+          ? { ...item, quantity: qty, total: qty * item.price }
+          : item
+      );
+      setCart({ ...cart, items: updatedItems });
+    } catch (err: any) {
+      alert(err?.response?.data?.message || "Không thể cập nhật số lượng sản phẩm.");
+    }
   };
 
   const handleRemove = async (id: number) => {

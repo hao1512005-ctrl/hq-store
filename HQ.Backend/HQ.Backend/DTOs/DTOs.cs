@@ -1,4 +1,4 @@
-﻿namespace HQ.Backend.DTOs;
+namespace HQ.Backend.DTOs;
 
 public class GoogleLoginRequest
 {
@@ -9,6 +9,11 @@ public class AddToCartRequest
 {
     public int UserId { get; set; }
     public int VariantId { get; set; }
+    public int Quantity { get; set; }
+}
+
+public class UpdateCartItemRequest
+{
     public int Quantity { get; set; }
 }
 
@@ -45,6 +50,8 @@ public class CreateOrderRequest
     public string Phone { get; set; }
     public string Address { get; set; }
     public decimal TotalAmount { get; set; }
+    public string? PromoCode { get; set; }
+    public string? PaymentMethod { get; set; }
     public List<OrderItemRequest> Items { get; set; }
 }
 

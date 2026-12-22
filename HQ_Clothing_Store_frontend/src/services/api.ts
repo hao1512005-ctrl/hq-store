@@ -190,11 +190,6 @@ export const authApi = {
     return response.data;
   },
 
-  register: async (formData: any) => {
-    const response = await axios.post(`${API_BASE}/Auth/register`, formData);
-    return response.data;
-  },
-
   googleLogin: async (idToken: string) => {
     const response = await axios.post(`${API_BASE}/Auth/google-login`, { 
       token: idToken 
@@ -244,6 +239,11 @@ export const cartApi = {
     return response.data;
   },
 
+  updateQuantity: async (cartItemId: number, quantity: number) => {
+    const response = await axios.put(`${API_BASE}/Cart/update/${cartItemId}`, { quantity });
+    return response.data;
+  },
+
   remove: async (cartItemId: number) => {
     const response = await axios.delete(`${API_BASE}/Cart/remove/${cartItemId}`);
     return response.data;
@@ -258,6 +258,10 @@ export const cartApi = {
 export const newsApi = {
   getAll: async () => {
     const response = await axios.get(`${API_BASE}/News`);
+    return response.data;
+  },
+  getById: async (id: number | string) => {
+    const response = await axios.get(`${API_BASE}/News/${id}`);
     return response.data;
   },
   getTitles: async (): Promise<NewsTitle[]> => {

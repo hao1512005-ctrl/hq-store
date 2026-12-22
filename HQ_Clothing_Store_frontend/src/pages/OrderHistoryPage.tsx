@@ -3,16 +3,14 @@ import axios from 'axios';
 import { Package, Clock, CheckCircle, XCircle, Truck, ArrowLeft } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { API_BASE } from '../services/api';
-import OrderDetailModal, { type Order } from '../components/OrderModal';
-
+import type { Order, OrderItemSummary } from '../components/OrderModal';
+import { canCustomerPayOrder, extractApiErrorMessage, getPaymentStatusMeta } from '../utils/paymentStatus';
 
 const OrderHistoryPage: React.FC = () => {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string>('');
   const navigate = useNavigate();
-  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
-  const [isModalOpen, setIsModalOpen] = useState(false);
 
   useEffect(() => {
     const fetchOrders = async () => {
@@ -24,11 +22,11 @@ const OrderHistoryPage: React.FC = () => {
           return;
         }
 
-        const response = await axios.get(`${API_BASE}/orders/user/${userId}`);
+        const response = await axios.get<Order[]>(`${API_BASE}/orders/user/${userId}`);
         // Sắp xếp đơn hàng mới nhất lên đầu
         const sortedOrders = response.data.sort((a: Order, b: Order) => new Date(b.orderDate).getTime() - new Date(a.orderDate).getTime());
         setOrders(sortedOrders);
-      } catch (err) {
+      } catch {
         setError('Có lỗi xảy ra khi tải danh sách đơn hàng.');
       } finally {
         setLoading(false);
@@ -53,12 +51,17 @@ const OrderHistoryPage: React.FC = () => {
     }
   };
 
-  const formatCurrency = (amount: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(amount);
-  const formatDate = (dateString: string) => new Date(dateString).toLocaleDateString('vi-VN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
-  
-  const handlePayNow = async (orderId: number) => {
+  const handlePayNow = async (order: Order) => {
     try {
-      const res = await axios.get(`${API_BASE}/orders/${orderId}`);
+      if (order.paymentMethod?.toUpperCase() === 'VNPAY') {
+        const paymentRes = await axios.post<{ url: string }>(`${API_BASE}/payment/create-payment`, {
+          orderId: order.id,
+        });
+        window.location.assign(paymentRes.data.url);
+        return;
+      }
+
+      const res = await axios.get<Order>(`${API_BASE}/orders/${order.id}`);
       const fullOrder = res.data;
       navigate("/payment", {
         state: {
@@ -66,7 +69,7 @@ const OrderHistoryPage: React.FC = () => {
             id: fullOrder.id,
             orderCode: fullOrder.orderCode,
             cartId: 0,
-            items: (fullOrder.items || fullOrder.orderDetails || []).map((item: any) => ({
+            items: (fullOrder.items || fullOrder.orderDetails || []).map((item: OrderItemSummary) => ({
               id: item.id || 0,
               variantId: item.variantId || 0,
               productId: item.productId || 0,
@@ -76,7 +79,7 @@ const OrderHistoryPage: React.FC = () => {
               price: item.priceAtPurchase || item.price || 0,
               quantity: item.quantity || 1,
               total: (item.priceAtPurchase || item.price || 0) * (item.quantity || 1),
-              image: item.image || item.product?.imageUrl || ''
+              image: item.image || ''
             })),
           },
           totalAmount: fullOrder.totalAmount,
@@ -88,18 +91,19 @@ const OrderHistoryPage: React.FC = () => {
           }
         }
       });
-    } catch (err) {
-      alert("Không thể tải thông tin thanh toán");
+    } catch (err: unknown) {
+      alert(extractApiErrorMessage(err, "Không thể tải thông tin thanh toán"));
     }
   };
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'Success': return 'bg-green-50 text-green-600 border-green-200';
-      case 'Pending': return 'bg-yellow-50 text-yellow-600 border-yellow-200';
-      case 'Shipping': return 'bg-blue-50 text-blue-600 border-blue-200';
-      case 'Cancel': return 'bg-red-50 text-red-600 border-red-200';
-      default: return 'bg-gray-50 text-gray-600 border-gray-200';
+  const handleCancelOrder = async (orderId: number) => {
+    if (!window.confirm('Bạn có chắc chắn muốn hủy đơn hàng này không?')) return;
+    try {
+      await axios.put(`${API_BASE}/orders/${orderId}/cancel`);
+      setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: 'Cancel' } : o));
+      alert('Đã hủy đơn hàng thành công!');
+    } catch (err: unknown) {
+      alert(extractApiErrorMessage(err, 'Không thể hủy đơn hàng.'));
     }
   };
 
@@ -142,24 +146,40 @@ const OrderHistoryPage: React.FC = () => {
             {orders.map((order) => {
               const statusInfo = getStatusInfo(order.status);
               const StatusIcon = statusInfo.icon;
+              const paymentMeta = getPaymentStatusMeta(order.paymentStatus);
+              const showPayButton = canCustomerPayOrder(order);
 
               return (
                 <div key={order.id} className="bg-white border border-gray-100 rounded-xl p-6 shadow-sm hover:shadow-md transition-shadow flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                   <div>
                     <p className="text-sm text-gray-500 mb-2">Mã đơn hàng: <span className="font-bold text-black uppercase">{order.orderCode}</span></p>
-                    <p className="text-sm text-gray-500 mb-3">Ngày đặt: {new Date(order.orderDate).toLocaleString('vi-VN')}</p>
+                    <p className="text-sm text-gray-500 mb-2">Ngày đặt: {new Date(order.orderDate).toLocaleString('vi-VN')}</p>
+                    <div className="flex items-center gap-2 mb-3">
+                      <span className="text-xs font-bold text-gray-600">{order.paymentMethod || 'COD'}</span>
+                      <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${paymentMeta.colorClass}`}>
+                        {paymentMeta.label}
+                      </span>
+                    </div>
                     <p className="font-black text-xl text-red-600">{order.totalAmount.toLocaleString('vi-VN')} đ</p>
                   </div>
                   
                   <div className="flex flex-col items-end gap-3 mt-4 sm:mt-0 w-full sm:w-auto border-t sm:border-t-0 border-gray-100 pt-4 sm:pt-0">
                     <span className={`px-4 py-2 rounded-full text-xs font-bold uppercase tracking-widest flex items-center gap-2 ${statusInfo.color}`}><StatusIcon className="w-4 h-4" />{statusInfo.label}</span>
                     <div className="flex items-center gap-4 mt-2">
-                      {order.status === 'Pending' && (
+                      {showPayButton && (
                         <button
-                          onClick={() => handlePayNow(order.id)}
+                          onClick={() => handlePayNow(order)}
                           className="text-[10px] font-bold uppercase tracking-widest bg-black text-white px-4 py-2 rounded-full hover:bg-gray-800 transition-colors"
                         >
-                          Thanh toán
+                          {order.paymentMethod?.toUpperCase() === 'VNPAY' ? 'Thanh toán VNPay' : 'Thanh toán QR'}
+                        </button>
+                      )}
+                      {order.status === 'Pending' && (
+                        <button
+                          onClick={() => handleCancelOrder(order.id)}
+                          className="text-[10px] font-bold uppercase tracking-widest bg-red-600 text-white px-4 py-2 rounded-full hover:bg-red-700 transition-colors"
+                        >
+                          Hủy đơn
                         </button>
                       )}
                       <button

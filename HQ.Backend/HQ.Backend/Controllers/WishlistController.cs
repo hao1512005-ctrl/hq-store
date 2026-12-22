@@ -1,15 +1,18 @@
 using HQ.Backend.Data;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
 using System.Data.Common;
+using System.Security.Claims;
 using System.Threading.Tasks;
 
 namespace HQ.Backend.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize]
     public class WishlistController : ControllerBase
     {
         private readonly AppDbContext _context;
@@ -17,6 +20,17 @@ namespace HQ.Backend.Controllers
         public WishlistController(AppDbContext context)
         {
             _context = context;
+        }
+
+        private bool CanAccessWishlist(int userId)
+        {
+            if (User.IsInRole("Admin"))
+            {
+                return true;
+            }
+
+            var claim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            return int.TryParse(claim, out var currentUserId) && currentUserId == userId;
         }
 
         private DbParameter CreateParameter(DbCommand cmd, string name, object value)
@@ -30,6 +44,11 @@ namespace HQ.Backend.Controllers
         [HttpGet("{userId}")]
         public async Task<IActionResult> GetWishlist(int userId)
         {
+            if (!CanAccessWishlist(userId))
+            {
+                return Forbid();
+            }
+
             try
             {
                 var conn = _context.Database.GetDbConnection();
@@ -57,6 +76,22 @@ namespace HQ.Backend.Controllers
         [HttpPost]
         public async Task<IActionResult> AddToWishlist([FromBody] WishlistRequest request)
         {
+            if (request == null || request.UserId <= 0 || request.VariantId <= 0)
+            {
+                return BadRequest(new { message = "Thông tin sản phẩm yêu thích không hợp lệ." });
+            }
+
+            if (!CanAccessWishlist(request.UserId))
+            {
+                return Forbid();
+            }
+
+            var variantExists = await _context.ProductVariants.AnyAsync(v => v.Id == request.VariantId);
+            if (!variantExists)
+            {
+                return NotFound(new { message = "Sản phẩm không tồn tại" });
+            }
+
             try
             {
                 var conn = _context.Database.GetDbConnection();
@@ -89,6 +124,11 @@ namespace HQ.Backend.Controllers
         [HttpDelete("{userId}/{variantId}")]
         public async Task<IActionResult> RemoveFromWishlist(int userId, int variantId)
         {
+            if (!CanAccessWishlist(userId))
+            {
+                return Forbid();
+            }
+
             try
             {
                 var conn = _context.Database.GetDbConnection();

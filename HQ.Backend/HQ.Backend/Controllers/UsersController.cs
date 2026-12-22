@@ -1,13 +1,16 @@
 using HQ.Backend.Data;
 using HQ.Backend.DTOs;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System;
+using System.Security.Claims;
 using System.Threading.Tasks;
 
 namespace HQ.Backend.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize]
     public class UsersController : ControllerBase
     {
         private readonly AppDbContext _context;
@@ -20,6 +23,12 @@ namespace HQ.Backend.Controllers
         [HttpPut("{id}/info")]
         public async Task<IActionResult> UpdateInfo(int id, [FromBody] UpdateInfoRequest request)
         {
+            var currentUserIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!User.IsInRole("Admin") && (!int.TryParse(currentUserIdClaim, out var currentUserId) || currentUserId != id))
+            {
+                return Forbid();
+            }
+
             try
             {
                 var user = await _context.Users.FindAsync(id);
@@ -34,7 +43,21 @@ namespace HQ.Backend.Controllers
 
                 await _context.SaveChangesAsync();
 
-                return Ok(new { message = "Cập nhật thông tin thành công", user });
+                return Ok(new
+                {
+                    message = "Cập nhật thông tin thành công",
+                    user = new
+                    {
+                        id = user.Id,
+                        email = user.Email,
+                        fullName = user.FullName,
+                        phone = user.Phone,
+                        address = user.Address,
+                        avatarUrl = user.AvatarUrl,
+                        role = user.Role,
+                        status = user.Status
+                    }
+                });
             }
             catch (Exception ex)
             {
@@ -45,6 +68,12 @@ namespace HQ.Backend.Controllers
         [HttpPut("{id}/password")]
         public async Task<IActionResult> UpdatePassword(int id, [FromBody] UpdatePasswordRequest request)
         {
+            var currentUserIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!User.IsInRole("Admin") && (!int.TryParse(currentUserIdClaim, out var currentUserId) || currentUserId != id))
+            {
+                return Forbid();
+            }
+
             try
             {
                 var user = await _context.Users.FindAsync(id);
@@ -74,6 +103,7 @@ namespace HQ.Backend.Controllers
             }
         }
         // 1. Thêm hàm lấy danh sách User
+        [Authorize(Roles = "Admin")]
         [HttpGet]
         public async Task<IActionResult> GetAllUsers()
         {
@@ -111,6 +141,7 @@ namespace HQ.Backend.Controllers
         }
 
         // 2. Thêm hàm xóa User (Xóa ở cả Database)
+        [Authorize(Roles = "Admin")]
         [HttpDelete("{id}")]
         public async Task<IActionResult> DeleteUser(int id)
         {

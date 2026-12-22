@@ -40,8 +40,9 @@ const NewsPage = () => {
 
   const categories = ['all', ...new Set(news.map(item => item.category))];
   const filteredNews = news.filter(item => {
-    const matchSearch = item.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                       item.desc.toLowerCase().includes(searchTerm.toLowerCase());
+    const term = searchTerm.toLowerCase();
+    const matchSearch = (item.title ?? '').toLowerCase().includes(term) ||
+                       (item.desc ?? '').toLowerCase().includes(term);
     const matchCategory = selectedCategory === 'all' || item.category === selectedCategory;
     return matchSearch && matchCategory;
   });

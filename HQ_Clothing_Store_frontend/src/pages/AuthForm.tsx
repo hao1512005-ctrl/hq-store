@@ -2,10 +2,21 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { useAuth } from '../services/hooks';
-import { GoogleLogin } from '@react-oauth/google';
+import { GoogleLogin, type CredentialResponse } from '@react-oauth/google';
 import { FaEye, FaEyeSlash } from "react-icons/fa6";
 import axios from 'axios';
 import { API_BASE } from '../services/api';
+
+const getErrorMessage = (err: unknown, fallback: string): string => {
+  if (axios.isAxiosError(err)) {
+    const data = err.response?.data as { message?: string } | undefined;
+    return data?.message || err.message || fallback;
+  }
+  if (err instanceof Error) {
+    return err.message || fallback;
+  }
+  return fallback;
+};
 
 const AuthForm = () => {
   const [isRightPanelActive, setIsRightPanelActive] = useState(false);
@@ -19,12 +30,13 @@ const AuthForm = () => {
   const [isSendingOtp, setIsSendingOtp] = useState(false);
   
   const [registerStep, setRegisterStep] = useState<0 | 1>(0);
-  const [registerData, setRegisterData] = useState<any>(null);
+  const [registerData, setRegisterData] = useState<{ fullName: string; email: string; password: string } | null>(null);
   const [registerOtp, setRegisterOtp] = useState('');
   const [registerCooldown, setRegisterCooldown] = useState(0);
 
   const { login, loginWithGoogle, loading } = useAuth();
   const navigate = useNavigate();
+  const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
   useEffect(() => {
     const savedAuth = sessionStorage.getItem("auth");
@@ -66,8 +78,8 @@ const AuthForm = () => {
       toast.success("Mã OTP đã được gửi đến email của bạn!");
       setForgotStep(2);
       setCooldown(60);
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || "Lỗi gửi OTP hoặc email không tồn tại!");
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, "Lỗi gửi OTP hoặc email không tồn tại!"));
     } finally {
       setIsSendingOtp(false);
     }
@@ -79,8 +91,8 @@ const AuthForm = () => {
       await axios.post(`${API_BASE}/auth/verify-otp`, { email: forgotEmail, otp });
       toast.success("Xác thực OTP thành công!");
       setForgotStep(3);
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || "OTP không hợp lệ hoặc đã hết hạn!");
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, "OTP không hợp lệ hoặc đã hết hạn!"));
     }
   };
 
@@ -94,8 +106,8 @@ const AuthForm = () => {
       setForgotEmail("");
       setOtp("");
       setNewPassword("");
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || "Lỗi cập nhật mật khẩu!");
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, "Lỗi cập nhật mật khẩu!"));
     }
   };
 
@@ -107,10 +119,8 @@ const AuthForm = () => {
     try {
       const data = await login(email, password);
       const userRole = data.user?.role || "Customer"; 
-      console.log("User role from API:", userRole); 
       sessionStorage.setItem("auth", JSON.stringify(data));
       sessionStorage.setItem("userId", String(data.user?.id || data.user?.Id));
-       console.log("Data saved to sessionStorage:", sessionStorage.getItem("auth")); 
 
       if (userRole.toLowerCase() === 'admin') {
         toast.success("Chào mừng Admin trở lại!");
@@ -119,8 +129,8 @@ const AuthForm = () => {
         toast.success("Chào mừng bạn trở lại!");
         navigate("/home");
       }
-    } catch (err: any) {
-      toast.error(err.message || "Đăng nhập thất bại");
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, "Đăng nhập thất bại"));
     }
   };
 
@@ -148,8 +158,8 @@ const AuthForm = () => {
       setRegisterStep(1);
       setRegisterCooldown(60);
       toast.success("Mã OTP đã được gửi đến email của bạn!");
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || "Lỗi gửi OTP!");
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, "Lỗi gửi OTP!"));
     } finally {
       setIsSendingOtp(false);
     }
@@ -157,6 +167,7 @@ const AuthForm = () => {
 
   const handleVerifyRegisterOtp = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!registerData) return;
     try {
       await axios.post(`${API_BASE}/auth/verify-register-otp`, { email: registerData.email, otp: registerOtp });
       toast.success("Đăng ký thành công! Hãy đăng nhập nhé.");
@@ -164,8 +175,8 @@ const AuthForm = () => {
       setRegisterStep(0);
       setRegisterData(null);
       setRegisterOtp('');
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || "OTP không hợp lệ hoặc đã hết hạn!");
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, "OTP không hợp lệ hoặc đã hết hạn!"));
     }
   };
 
@@ -176,16 +187,21 @@ const AuthForm = () => {
       await axios.post(`${API_BASE}/auth/send-register-otp`, registerData);
       setRegisterCooldown(60);
       toast.success("Mã OTP đã được gửi lại!");
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || "Lỗi gửi OTP!");
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, "Lỗi gửi OTP!"));
     } finally {
       setIsSendingOtp(false);
     }
   };
 
-  const handleGoogleSuccess = async (credentialResponse: any) => {
+  const handleGoogleSuccess = async (credentialResponse: CredentialResponse) => {
     try {
       const idToken = credentialResponse.credential;
+      if (!idToken) {
+        toast.error("Google không trả về thông tin xác thực.");
+        return;
+      }
+
       const data = await loginWithGoogle(idToken);
       sessionStorage.setItem("auth", JSON.stringify(data));
       sessionStorage.setItem("userId", String(data.user?.id || data.user?.Id));
@@ -205,8 +221,8 @@ const AuthForm = () => {
       } else {
         navigate("/home");
       }
-    } catch (error: any) {
-      toast.error(error.message || "Lỗi xác thực Google");
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error, "Lỗi xác thực Google"));
     }
   };
 
@@ -243,7 +259,11 @@ const AuthForm = () => {
             </button>
             
             <div className="w-full flex justify-center">
-              <GoogleLogin onSuccess={handleGoogleSuccess} onError={() => toast.error("Google Auth Fail")} theme="outline" text="signup_with" useOneTap={false} type="standard"/>
+              {googleClientId ? (
+                <GoogleLogin onSuccess={handleGoogleSuccess} onError={() => toast.error("Google Auth Fail")} theme="outline" text="signup_with" useOneTap={false} type="standard"/>
+              ) : (
+                <p className="text-sm text-gray-500">Đăng nhập Google hiện chưa được cấu hình.</p>
+              )}
             </div>
             <button type="button" onClick={() => setIsRightPanelActive(false)} className="mt-4 text-sm font-bold text-gray-500 hover:underline md:hidden">Đã có tài khoản? Đăng nhập</button>
           </form>
@@ -302,7 +322,11 @@ const AuthForm = () => {
             </button>
 
             <div className="w-full flex justify-center">
-              <GoogleLogin onSuccess={handleGoogleSuccess} onError={() => toast.error("Google Auth Fail")} theme="outline" text="signup_with" useOneTap={false} type="standard"/>
+              {googleClientId ? (
+                <GoogleLogin onSuccess={handleGoogleSuccess} onError={() => toast.error("Google Auth Fail")} theme="outline" text="signup_with" useOneTap={false} type="standard"/>
+              ) : (
+                <p className="text-sm text-gray-500">Đăng nhập Google hiện chưa được cấu hình.</p>
+              )}
             </div>
             <button type="button" onClick={() => setIsRightPanelActive(true)} className="mt-4 text-sm font-bold text-gray-500 hover:underline md:hidden">Chưa có tài khoản? Đăng ký</button>
           </form>

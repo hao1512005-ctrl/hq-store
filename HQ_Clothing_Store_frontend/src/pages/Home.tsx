@@ -34,7 +34,11 @@ const Home = () => {
   const prevSlide = () => currentIndex > 0 ? setCurrentIndex(currentIndex - 1) : setCurrentIndex(maxIndex);
 
   const handleAddToCart = async (variantId: number, quantity: number) => {
-    await addToCart(variantId, quantity);
+    try {
+      await addToCart(variantId, quantity);
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Không thể thêm vào giỏ hàng.");
+    }
   };
 
   return (

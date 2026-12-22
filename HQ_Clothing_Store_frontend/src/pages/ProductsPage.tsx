@@ -1,19 +1,9 @@
 import { useSearchParams } from "react-router-dom";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import ProductCard from "../components/ProductCard";
 import SidebarFilters, { type FilterState } from "../components/SidebarFilters";
 import { useProducts, useCart, useCategories } from "../services/hooks";
 import { productApi, type ReviewResponse } from "../services/api";
-
-type RatingBucketMap = Record<number, number>;
-
-const buildRatingBucketMap = (summaries: Record<number, ReviewResponse>): RatingBucketMap =>
-  Object.fromEntries(
-    Object.entries(summaries).map(([productId, summary]) => [
-      Number(productId),
-      Math.round(summary.averageRating),
-    ])
-  );
 
 const ProductsPage = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -26,6 +16,7 @@ const ProductsPage = () => {
   
   // Filter state
   const [filters, setFilters] = useState<FilterState>({
+    search: "",
     sizes: [],
     colors: [],
     minPrice: 0,
@@ -42,55 +33,67 @@ const ProductsPage = () => {
 
   // Fetch rating summaries using the same API as the product detail page
   useEffect(() => {
-    const fetchReviewSummaries = async () => {
-      setRatingLoading(true);
-      try {
-        const summaries = await Promise.all(
-          products.map(async (product) => {
-            try {
-              const summary = await productApi.getReviewSummary(product.id);
-              return [product.id, summary] as const;
-            } catch (error) {
-              console.error(`Error fetching rating summary for product ${product.id}:`, error);
-              return [product.id, { averageRating: 0, totalReviews: 0, reviews: [] }] as const;
-            }
-          })
-        );
+    if (products.length === 0) return;
 
-        setProductReviewSummaries(Object.fromEntries(summaries));
-      } catch (error) {
-        console.error("Error fetching product review summaries:", error);
-        setProductReviewSummaries({});
-      } finally {
-        setRatingLoading(false);
-      }
+    let cancelled = false;
+    Promise.all(
+      products.map(async (product) => {
+        try {
+          const summary = await productApi.getReviewSummary(product.id);
+          return [product.id, summary] as const;
+        } catch (err) {
+          console.error(`Error fetching rating summary for product ${product.id}:`, err);
+          return [product.id, { averageRating: 0, totalReviews: 0, reviews: [] }] as const;
+        }
+      })
+    )
+      .then((summaries) => {
+        if (!cancelled) {
+          setProductReviewSummaries(Object.fromEntries(summaries));
+        }
+      })
+      .catch((err) => {
+        console.error("Error fetching product review summaries:", err);
+        if (!cancelled) {
+          setProductReviewSummaries({});
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setRatingLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
     };
-
-    if (products.length > 0) {
-      fetchReviewSummaries();
-    } else {
-      setProductReviewSummaries({});
-    }
   }, [products]);
 
   const selectedCategory = categories.find((category) => category.id === categoryId);
 
-  const productRatingBuckets = useMemo(
-    () => buildRatingBucketMap(productReviewSummaries),
-    [productReviewSummaries]
-  );
-
   // Apply filters to products
   const filteredProducts = useMemo(() => {
     return products.filter(product => {
+      if (filters.search.trim()) {
+        const term = filters.search.trim().toLowerCase();
+        const matchesKeyword =
+          (product.name ?? "").toLowerCase().includes(term) ||
+          (product.brandText ?? "").toLowerCase().includes(term) ||
+          (product.description ?? "").toLowerCase().includes(term);
+        if (!matchesKeyword) {
+          return false;
+        }
+      }
+
       if (filters.minRating !== null && ratingLoading) {
         return true;
       }
 
-      // Lọc đánh giá theo điểm trung bình của sản phẩm, làm tròn về đúng 1 bucket sao
+      // Lọc đánh giá từ N sao trở lên (>= N)
       if (filters.minRating !== null) {
-        const ratingBucket = productRatingBuckets[product.id];
-        if (ratingBucket !== filters.minRating) {
+        const summary = productReviewSummaries[product.id];
+        const avgRating = summary ? Number(summary.averageRating || 0) : 0;
+        if (avgRating < filters.minRating) {
           return false;
         }
       }
@@ -146,7 +149,7 @@ const ProductsPage = () => {
       
       return hasMatchingVariant ?? false;
     });
-  }, [products, filters, productRatingBuckets]);
+  }, [products, filters, productReviewSummaries, ratingLoading]);
 
   const sortedProducts = useMemo(() => {
     const sorted = [...filteredProducts];
@@ -167,21 +170,17 @@ const ProductsPage = () => {
   }, [filteredProducts, sortOrder]);
 
   const totalPages = Math.max(1, Math.ceil(sortedProducts.length / itemsPerPage));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
 
   const paginatedProducts = useMemo(() => {
-    const startIndex = (currentPage - 1) * itemsPerPage;
+    const startIndex = (safeCurrentPage - 1) * itemsPerPage;
     return sortedProducts.slice(startIndex, startIndex + itemsPerPage);
-  }, [sortedProducts, currentPage]);
+  }, [sortedProducts, safeCurrentPage]);
 
-  useEffect(() => {
+  const handleFilterChange = useCallback((newFilters: FilterState) => {
+    setFilters(newFilters);
     setCurrentPage(1);
-  }, [categoryId, filters.sizes, filters.colors, filters.minPrice, filters.maxPrice, filters.status, filters.minRating, sortOrder]);
-
-  useEffect(() => {
-    if (currentPage > totalPages) {
-      setCurrentPage(totalPages);
-    }
-  }, [currentPage, totalPages]);
+  }, []);
 
   const handleCategoryClick = (id?: number) => {
     if (id) {
@@ -190,6 +189,7 @@ const ProductsPage = () => {
       searchParams.delete("category");
     }
     setSearchParams(searchParams);
+    setCurrentPage(1);
   };
 
   if (error) return <div className="h-screen flex items-center justify-center text-red-500 uppercase font-black tracking-tight">Error: {error}</div>;
@@ -213,7 +213,10 @@ const ProductsPage = () => {
             <span className="text-[10px] font-bold uppercase tracking-widest text-gray-500">Sắp xếp:</span>
             <select
               value={sortOrder}
-              onChange={(e) => setSortOrder(e.target.value)}
+              onChange={(e) => {
+                setSortOrder(e.target.value);
+                setCurrentPage(1);
+              }}
               className="border border-gray-200 rounded-lg text-[10px] font-bold uppercase tracking-widest px-3 py-2 outline-none focus:border-black transition-colors bg-white text-black cursor-pointer"
             >
               <option value="default">Mặc định</option>
@@ -256,7 +259,7 @@ const ProductsPage = () => {
         <aside className="shrink-0 lg:overflow-y-auto scrollbar-hide w-full lg:w-64">
           <SidebarFilters 
             products={products}
-            onFilterChange={setFilters}
+            onFilterChange={handleFilterChange}
             loading={loading}
           />
         </aside>
@@ -291,18 +294,18 @@ const ProductsPage = () => {
                     <button
                       type="button"
                       onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
-                      disabled={currentPage === 1}
+                      disabled={safeCurrentPage === 1}
                       className="rounded-full border border-gray-200 bg-white px-4 py-2 text-[10px] font-black uppercase tracking-[0.2em] text-gray-700 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       Trước
                     </button>
                     <div className="rounded-full bg-black px-4 py-2 text-[10px] font-black uppercase tracking-[0.2em] text-white">
-                      Trang {currentPage}/{totalPages}
+                      Trang {safeCurrentPage}/{totalPages}
                     </div>
                     <button
                       type="button"
                       onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
-                      disabled={currentPage === totalPages}
+                      disabled={safeCurrentPage === totalPages}
                       className="rounded-full border border-gray-200 bg-white px-4 py-2 text-[10px] font-black uppercase tracking-[0.2em] text-gray-700 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       Sau

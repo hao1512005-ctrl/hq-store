@@ -24,7 +24,7 @@ export const AIChatbot = () => {
     setLoading(true);
 
     try {
-      const apiBaseUrl = (import.meta.env.VITE_API_URL || "https://hqbackend-production.up.railway.app").replace(/\/+$/, "");
+      const apiBaseUrl = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
       const BACKEND_URL = `${apiBaseUrl}/api/chatbot/ask`;
 
       const response = await fetch(BACKEND_URL, {

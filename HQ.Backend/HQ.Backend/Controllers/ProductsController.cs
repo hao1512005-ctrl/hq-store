@@ -1,4 +1,5 @@
-﻿using HQ.Backend.Data;
+using HQ.Backend.Data;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using HQ.Backend.Models;
 using HQ.Backend.DTOs;
@@ -19,13 +20,22 @@ namespace HQ.Backend.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> GetProducts([FromQuery] int? category)
+        public async Task<IActionResult> GetProducts([FromQuery] int? category, [FromQuery] string? search = null)
         {
             var productsQuery = _context.Products.AsQueryable();
 
             if (category.HasValue)
             {
                 productsQuery = productsQuery.Where(p => p.CategoryId == category.Value);
+            }
+
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var term = search.Trim().ToLower();
+                productsQuery = productsQuery.Where(p =>
+                    (p.Name != null && p.Name.ToLower().Contains(term)) ||
+                    (p.BrandText != null && p.BrandText.ToLower().Contains(term)) ||
+                    (p.Description != null && p.Description.ToLower().Contains(term)));
             }
 
             var products = await productsQuery
@@ -150,6 +160,7 @@ namespace HQ.Backend.Controllers
 
         // ===== ADMIN ENDPOINTS =====
 
+        [Authorize(Roles = "Admin")]
         [HttpGet("admin/all")]
         public async Task<IActionResult> GetAllProductsForAdmin()
         {
@@ -180,6 +191,7 @@ namespace HQ.Backend.Controllers
             return Ok(products);
         }
 
+        [Authorize(Roles = "Admin")]
         [HttpPost("admin/create")]
         public async Task<IActionResult> CreateProductAdmin([FromBody] CreateProductRequest request)
         {
@@ -253,6 +265,7 @@ namespace HQ.Backend.Controllers
             }
         }
 
+        [Authorize(Roles = "Admin")]
         [HttpPut("admin/{id}")]
         public async Task<IActionResult> UpdateProductAdmin(int id, [FromBody] UpdateProductRequest request)
         {
@@ -340,6 +353,7 @@ namespace HQ.Backend.Controllers
             }
         }
 
+        [Authorize(Roles = "Admin")]
         [HttpDelete("admin/{id}")]
         public async Task<IActionResult> DeleteProductAdmin(int id)
         {

@@ -1,5 +1,6 @@
 using HQ.Backend.Data;
 using HQ.Backend.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -51,8 +52,9 @@ namespace HQ.Backend.Controllers
         [HttpGet("validate/{code}")]
         public async Task<IActionResult> ValidatePromotion(string code)
         {
+            var now = DateTime.Now;
             var promotion = await _context.Promotions
-                .Where(p => p.Status == 1 && p.EndDate >= DateTime.Now && p.Code == code)
+                .Where(p => p.Status == 1 && p.StartDate <= now && p.EndDate >= now && p.Code == code)
                 .Select(p => new {
                     p.Code,
                     p.Description,
@@ -68,6 +70,7 @@ namespace HQ.Backend.Controllers
 
             return Ok(promotion);
         }
+        [Authorize(Roles = "Admin")]
         [HttpPost]
         public async Task<IActionResult> CreatePromotion([FromBody] Promotion promotion)
         {
@@ -84,6 +87,7 @@ namespace HQ.Backend.Controllers
                 return StatusCode(500, $"Lỗi: {ex.Message}");
             }
         }
+        [Authorize(Roles = "Admin")]
         [HttpPut("{id}")]
         public async Task<IActionResult> UpdatePromotion(int id, [FromBody] Promotion promotion)
         {
@@ -103,6 +107,7 @@ namespace HQ.Backend.Controllers
                 throw;
             }
         }
+        [Authorize(Roles = "Admin")]
         [HttpDelete("{id}")]
         public async Task<IActionResult> DeletePromotion(int id)
         {
@@ -113,6 +118,7 @@ namespace HQ.Backend.Controllers
             await _context.SaveChangesAsync();
             return Ok(new { message = "Đã xóa khuyến mãi thành công." });
         }
+        [Authorize(Roles = "Admin")]
         [HttpGet("inventory")]
         public async Task<IActionResult> GetInventory()
         {

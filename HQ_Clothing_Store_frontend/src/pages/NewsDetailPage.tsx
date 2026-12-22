@@ -24,10 +24,8 @@ const NewsDetailPage = () => {
       if (!id) return;
       try {
         setLoading(true);
-        // Lấy danh sách tin tức và tìm tin có ID tương ứng
-        const data = await newsApi.getAll();
-        const foundNews = data.find((item: NewsItem) => item.id.toString() === id);
-        setNews(foundNews || null);
+        const data = await newsApi.getById(id);
+        setNews(data || null);
       } catch (error) {
         console.error('Failed to fetch news detail', error);
       } finally {

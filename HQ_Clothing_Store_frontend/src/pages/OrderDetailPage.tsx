@@ -1,14 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, useNavigate, useLocation } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Package, MapPin, Clock, Truck, CheckCircle, XCircle, User } from 'lucide-react';
 import axios from 'axios';
 import { API_BASE } from '../services/api';
-import type { Order } from '../components/OrderModal';
+import type { Order, OrderItemSummary } from '../components/OrderModal';
+import { canCustomerPayOrder, extractApiErrorMessage, getPaymentStatusMeta } from '../utils/paymentStatus';
 
 export default function OrderDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const location = useLocation();
   
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
@@ -18,9 +18,9 @@ export default function OrderDetailPage() {
     if (id) {
       const fetchOrder = async () => {
         try {
-          const res = await axios.get(`${API_BASE}/orders/${id}`);
+          const res = await axios.get<Order>(`${API_BASE}/orders/${id}`);
           setOrder(res.data);
-        } catch (err) {
+        } catch {
           setError("Lỗi tải thông tin đơn hàng");
         } finally {
           setLoading(false);
@@ -40,15 +40,27 @@ export default function OrderDetailPage() {
     }
   };
 
-  const handlePayNow = () => {
+  const handlePayNow = async () => {
     if (!order) return;
+    if (order.paymentMethod?.toUpperCase() === 'VNPAY') {
+      try {
+        const paymentRes = await axios.post<{ url: string }>(`${API_BASE}/payment/create-payment`, {
+          orderId: order.id,
+        });
+        window.location.assign(paymentRes.data.url);
+      } catch (err: unknown) {
+        alert(extractApiErrorMessage(err, 'Không thể khởi tạo thanh toán VNPay.'));
+      }
+      return;
+    }
+
     navigate("/payment", {
       state: {
         checkoutData: {
           id: order.id,
           orderCode: order.orderCode,
           cartId: 0,
-          items: (order.items || order.orderDetails || []).map((item: any) => ({
+          items: (order.items || order.orderDetails || []).map((item: OrderItemSummary) => ({
             id: item.id || 0,
             variantId: item.variantId || 0,
             productId: item.productId || 0,
@@ -58,7 +70,7 @@ export default function OrderDetailPage() {
             price: item.priceAtPurchase || item.price || 0,
             quantity: item.quantity || 1,
             total: (item.priceAtPurchase || item.price || 0) * (item.quantity || 1),
-            image: item.image || item.product?.imageUrl || ''
+            image: item.image || ''
           })),
         },
         totalAmount: order.totalAmount,
@@ -70,6 +82,18 @@ export default function OrderDetailPage() {
         }
       }
     });
+  };
+
+  const handleCancelOrder = async () => {
+    if (!order) return;
+    if (!window.confirm('Bạn có chắc chắn muốn hủy đơn hàng này không?')) return;
+    try {
+      await axios.put(`${API_BASE}/orders/${order.id}/cancel`);
+      setOrder({ ...order, status: 'Cancel' });
+      alert('Đã hủy đơn hàng thành công!');
+    } catch (err: unknown) {
+      alert(extractApiErrorMessage(err, 'Không thể hủy đơn hàng.'));
+    }
   };
 
   if (loading) {
@@ -88,6 +112,8 @@ export default function OrderDetailPage() {
   const items = order.items || order.orderDetails || [];
   const statusInfo = getStatusInfo(order.status);
   const StatusIcon = statusInfo.icon;
+  const paymentMeta = getPaymentStatusMeta(order.paymentStatus);
+  const showPayButton = canCustomerPayOrder(order);
 
   return (
     <div className="min-h-screen bg-[#F5F5F5] py-8 lg:py-12 px-4 md:px-8">
@@ -118,10 +144,10 @@ export default function OrderDetailPage() {
             <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
               <h2 className="font-bold text-lg uppercase tracking-wide border-b border-gray-100 pb-4 mb-4">Sản phẩm ({items.length})</h2>
               <div className="space-y-4">
-                {items.map((item: any, idx: number) => (
+                {items.map((item: OrderItemSummary, idx: number) => (
                   <div key={idx} className="flex gap-4 border-b border-gray-50 pb-4 last:border-0 last:pb-0">
                     <div className="w-20 h-24 md:w-24 md:h-28 bg-gray-50 rounded-lg overflow-hidden shrink-0 border border-gray-100">
-                      <img src={item.image || item.product?.imageUrl || "https://via.placeholder.com/150"} alt={item.productName} className="w-full h-full object-cover" />
+                      <img src={item.image || "https://via.placeholder.com/150"} alt={item.productName} className="w-full h-full object-cover" />
                     </div>
                     <div className="flex-1 flex flex-col justify-between">
                       <div>
@@ -155,14 +181,33 @@ export default function OrderDetailPage() {
                 <span>Phí vận chuyển</span>
                 <span>0đ</span>
               </div>
+              <div className="flex justify-between text-sm text-gray-600 font-medium">
+                <span>Phương thức</span>
+                <span className="font-bold text-gray-900">{order.paymentMethod || 'COD'}</span>
+              </div>
+              <div className="flex justify-between items-center text-sm text-gray-600 font-medium">
+                <span>Thanh toán</span>
+                <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${paymentMeta.colorClass}`}>
+                  {paymentMeta.label}
+                </span>
+              </div>
               <div className="flex justify-between font-black text-lg pt-3 border-t border-gray-100">
                 <span>Tổng thanh toán</span>
                 <span className="text-red-600">{order.totalAmount.toLocaleString('vi-VN')}đ</span>
               </div>
-              {order.status === 'Pending' && (
-                <button onClick={handlePayNow} className="w-full bg-black text-white font-bold uppercase tracking-widest text-xs py-3.5 rounded-lg mt-2 hover:bg-gray-800 transition-colors">
-                  Thanh toán ngay
-                </button>
+              {(showPayButton || order.status === 'Pending') && (
+                <div className="space-y-2 mt-2">
+                  {showPayButton && (
+                    <button onClick={handlePayNow} className="w-full bg-black text-white font-bold uppercase tracking-widest text-xs py-3.5 rounded-lg hover:bg-gray-800 transition-colors">
+                      {order.paymentMethod?.toUpperCase() === 'VNPAY' ? 'Thanh toán VNPay' : 'Thanh toán QR'}
+                    </button>
+                  )}
+                  {order.status === 'Pending' && (
+                    <button onClick={handleCancelOrder} className="w-full bg-red-600 text-white font-bold uppercase tracking-widest text-xs py-3.5 rounded-lg hover:bg-red-700 transition-colors">
+                      Hủy đơn
+                    </button>
+                  )}
+                </div>
               )}
             </div>
 

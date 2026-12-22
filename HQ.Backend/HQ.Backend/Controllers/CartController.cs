@@ -1,33 +1,49 @@
-﻿using HQ.Backend.Data;
+using HQ.Backend.Data;
 using HQ.Backend.DTOs;
 using HQ.Backend.Models;
-using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
 
 namespace HQ.Backend.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize]
     public class CartController : ControllerBase
     {
         private readonly AppDbContext _context;
 
         public CartController(AppDbContext context) { _context = context; }
 
-        [HttpPost("add")]
-        public async Task<IActionResult> AddToCart([FromBody] DTOs.AddToCartRequest request)
+        private int? GetCurrentUserId()
         {
+            var claim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            return int.TryParse(claim, out var id) ? id : null;
+        }
+
+        [HttpPost("add")]
+        public async Task<IActionResult> AddToCart([FromBody] AddToCartRequest request)
+        {
+            var currentUserId = GetCurrentUserId();
+            if (!User.IsInRole("Admin") && (!currentUserId.HasValue || (request.UserId > 0 && request.UserId != currentUserId.Value)))
+            {
+                return Forbid();
+            }
+
+            if (request.Quantity <= 0)
+                return BadRequest(new { message = "Số lượng phải lớn hơn 0!" });
+
+            int effectiveUserId = currentUserId ?? request.UserId;
+
             var variant = await _context.ProductVariants.FindAsync(request.VariantId);
             if (variant == null) return NotFound(new { message = "Sản phẩm không tồn tại!" });
 
-            if (variant.StockQuantity < request.Quantity)
-                return BadRequest(new { message = "Số lượng trong kho không đủ!" });
-
-            var cart = await _context.Carts.FirstOrDefaultAsync(c => c.UserId == request.UserId);
+            var cart = await _context.Carts.FirstOrDefaultAsync(c => c.UserId == effectiveUserId);
             if (cart == null)
             {
-                cart = new Cart { UserId = request.UserId };
+                cart = new Cart { UserId = effectiveUserId };
                 _context.Carts.Add(cart);
                 await _context.SaveChangesAsync();
             }
@@ -35,9 +51,18 @@ namespace HQ.Backend.Controllers
             var existingItem = await _context.CartItems
                 .FirstOrDefaultAsync(ci => ci.CartId == cart.Id && ci.VariantId == request.VariantId);
 
+            int totalRequested = (existingItem?.Quantity ?? 0) + request.Quantity;
+            if (variant.StockQuantity < totalRequested)
+            {
+                return BadRequest(new
+                {
+                    message = $"Số lượng trong kho không đủ! Hiện còn {variant.StockQuantity} sản phẩm (trong giỏ đã có {existingItem?.Quantity ?? 0})."
+                });
+            }
+
             if (existingItem != null)
             {
-                existingItem.Quantity += request.Quantity;
+                existingItem.Quantity = totalRequested;
             }
             else
             {
@@ -54,9 +79,52 @@ namespace HQ.Backend.Controllers
             return Ok(new { message = "Đã thêm vào giỏ hàng!" });
         }
 
+        [HttpPut("update/{cartItemId}")]
+        public async Task<IActionResult> UpdateCartItemQuantity(int cartItemId, [FromBody] UpdateCartItemRequest request)
+        {
+            if (request == null || request.Quantity <= 0)
+                return BadRequest(new { message = "Số lượng phải lớn hơn 0!" });
+
+            var cartItem = await _context.CartItems.FindAsync(cartItemId);
+            if (cartItem == null)
+                return NotFound(new { message = "Sản phẩm trong giỏ hàng không tồn tại!" });
+
+            var cart = await _context.Carts.FindAsync(cartItem.CartId);
+            var currentUserId = GetCurrentUserId();
+            if (cart == null || (!User.IsInRole("Admin") && (!currentUserId.HasValue || cart.UserId != currentUserId.Value)))
+            {
+                return Forbid();
+            }
+
+            var variant = await _context.ProductVariants.FindAsync(cartItem.VariantId);
+            if (variant == null)
+                return NotFound(new { message = "Sản phẩm không tồn tại!" });
+
+            if (variant.StockQuantity < request.Quantity)
+            {
+                return BadRequest(new { message = $"Số lượng trong kho không đủ! Chỉ còn {variant.StockQuantity} sản phẩm." });
+            }
+
+            cartItem.Quantity = request.Quantity;
+            await _context.SaveChangesAsync();
+
+            return Ok(new
+            {
+                message = "Cập nhật số lượng thành công!",
+                quantity = cartItem.Quantity,
+                stockQuantity = variant.StockQuantity
+            });
+        }
+
         [HttpGet("{userId}")]
         public async Task<IActionResult> GetCart(int userId)
         {
+            var currentUserId = GetCurrentUserId();
+            if (!User.IsInRole("Admin") && (!currentUserId.HasValue || currentUserId.Value != userId))
+            {
+                return Forbid();
+            }
+
             var cartData = await _context.Carts
                 .Where(c => c.UserId == userId)
                 .Select(c => new
@@ -76,7 +144,8 @@ namespace HQ.Backend.Controllers
                             Price = joined.v.Price,
                             Quantity = joined.ci.Quantity,
                             Total = joined.v.Price * joined.ci.Quantity,
-                            Image = p.ImageUrl
+                            Image = p.ImageUrl,
+                            StockQuantity = joined.v.StockQuantity
                         }).ToList()
                 })
                 .FirstOrDefaultAsync();
@@ -87,6 +156,12 @@ namespace HQ.Backend.Controllers
         [HttpGet("checkout/{userId}")]
         public async Task<IActionResult> GetCheckout(int userId)
         {
+            var currentUserId = GetCurrentUserId();
+            if (!User.IsInRole("Admin") && (!currentUserId.HasValue || currentUserId.Value != userId))
+            {
+                return Forbid();
+            }
+
             var user = await _context.Users.FindAsync(userId);
             if (user == null)
                 return NotFound(new { message = "Người dùng không tồn tại!" });
@@ -110,7 +185,8 @@ namespace HQ.Backend.Controllers
                             Price = joined.v.Price,
                             Quantity = joined.ci.Quantity,
                             Total = joined.v.Price * joined.ci.Quantity,
-                            Image = p.ImageUrl
+                            Image = p.ImageUrl,
+                            StockQuantity = joined.v.StockQuantity
                         }).ToList()
                 })
                 .FirstOrDefaultAsync();
@@ -151,6 +227,13 @@ namespace HQ.Backend.Controllers
             var cartItem = await _context.CartItems.FindAsync(cartItemId);
             if (cartItem == null)
                 return NotFound(new { message = "Sản phẩm trong giỏ hàng không tồn tại!" });
+
+            var cart = await _context.Carts.FindAsync(cartItem.CartId);
+            var currentUserId = GetCurrentUserId();
+            if (cart == null || (!User.IsInRole("Admin") && (!currentUserId.HasValue || cart.UserId != currentUserId.Value)))
+            {
+                return Forbid();
+            }
 
             _context.CartItems.Remove(cartItem);
             await _context.SaveChangesAsync();

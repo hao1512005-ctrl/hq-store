@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { API_BASE, promotionsApi } from "../services/api";
 import type { CheckoutCartItem, CheckoutResponse, PromotionItem, PromotionValidationResult } from "../services/api";
@@ -145,6 +145,9 @@ const CheckoutPage = () => {
     }
 
     try {
+      const mappedPaymentMethod =
+        paymentMethod === "bank" ? "QR" : paymentMethod === "vnpay" ? "VNPay" : "COD";
+
       const orderPayload = {
         userId: userId,
         fullName: form.fullName,
@@ -152,6 +155,8 @@ const CheckoutPage = () => {
         phone: form.phone,
         address: form.address,
         totalAmount: totalAfterDiscount,
+        promoCode: promoResult?.code || null,
+        paymentMethod: mappedPaymentMethod,
         items: checkoutData.items.map(item => ({
           variantId: item.variantId,
           quantity: item.quantity,
@@ -160,12 +165,13 @@ const CheckoutPage = () => {
       };
 
       const response = await axios.post(`${API_BASE}/orders/create`, orderPayload);
-      const savedOrder = response.data; 
+      const savedOrder = response.data;
+      const authoritativeTotal = savedOrder.totalAmount ?? totalAfterDiscount;
 
       if (paymentMethod === "vnpay") {
         const paymentRes = await axios.post(`${API_BASE}/payment/create-payment`, {
           orderId: savedOrder.id || savedOrder.Id || savedOrder.orderId, // Tránh lỗi lệch kiểu CamelCase/PascalCase
-          amount: totalAfterDiscount
+          amount: authoritativeTotal
         });
         window.location.href = paymentRes.data.url;
       } else if (paymentMethod === "bank") {
@@ -176,7 +182,7 @@ const CheckoutPage = () => {
               orderCode: savedOrder.orderCode,
               id: savedOrder.id
             },
-            totalAmount: totalAfterDiscount,
+            totalAmount: authoritativeTotal,
             form
           }
         });
@@ -186,7 +192,7 @@ const CheckoutPage = () => {
       }
     } catch (error: any) {
       console.error("Lỗi tạo đơn hàng:", error);
-      alert("Không thể tạo đơn hàng. Vui lòng thử lại sau!");
+      alert(error?.response?.data?.message || "Không thể tạo đơn hàng. Vui lòng thử lại sau!");
     }
   };
 

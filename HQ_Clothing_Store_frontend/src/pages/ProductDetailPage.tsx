@@ -1,4 +1,4 @@
-﻿﻿import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useLocation } from "react-router-dom";
 import axios from "axios";
@@ -64,6 +64,25 @@ const ProductDetailPage = () => {
   const [quantity, setQuantity] = useState<number>(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [reviewRating, setReviewRating] = useState<number>(5);
+  const [reviewComment, setReviewComment] = useState<string>("");
+  const [submittingReview, setSubmittingReview] = useState<boolean>(false);
+  const [reviewError, setReviewError] = useState<string>("");
+  const [reviewSuccess, setReviewSuccess] = useState<string>("");
+
+  const fetchReviews = async (productId: string) => {
+    try {
+      const reviewsRes = await axios.get(`${API_BASE}/products/${productId}/reviews`);
+      setReviewsData(reviewsRes.data);
+    } catch (err) {
+      console.error("Không tải được reviews:", err);
+      setReviewsData({
+        averageRating: 0,
+        totalReviews: 0,
+        reviews: [],
+      });
+    }
+  };
 
   useEffect(() => {
     if (!id) return;
@@ -80,20 +99,40 @@ const ProductDetailPage = () => {
       })
       .finally(() => setLoading(false));
 
-    axios
-      .get(`${API_BASE}/products/${id}/reviews`)
-      .then((reviewsRes) => {
-        setReviewsData(reviewsRes.data);
-      })
-      .catch((err) => {
-        console.error("Không tải được reviews:", err);
-        setReviewsData({
-          averageRating: 0,
-          totalReviews: 0,
-          reviews: [],
-        });
-      });
+    fetchReviews(id);
   }, [id]);
+
+  const handleSubmitReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!id || !product) return;
+
+    const userId = Number(sessionStorage.getItem("userId"));
+    if (!userId) {
+      setReviewError("Vui lòng đăng nhập để gửi đánh giá.");
+      return;
+    }
+
+    setSubmittingReview(true);
+    setReviewError("");
+    setReviewSuccess("");
+
+    try {
+      await axios.post(`${API_BASE}/Reviews`, {
+        userId,
+        productId: product.id,
+        rating: reviewRating,
+        comment: reviewComment.trim(),
+      });
+      setReviewSuccess("Cảm ơn bạn đã gửi đánh giá sản phẩm!");
+      setReviewComment("");
+      setReviewRating(5);
+      await fetchReviews(id);
+    } catch (err: any) {
+      setReviewError(err?.response?.data?.message || "Không thể gửi đánh giá.");
+    } finally {
+      setSubmittingReview(false);
+    }
+  };
 
   if (loading) return <div className="py-20 text-center">Đang tải sản phẩm...</div>;
   if (error) return <div className="py-20 text-center text-red-500">{error}</div>;
@@ -281,6 +320,52 @@ const ProductDetailPage = () => {
               <span className="text-gray-500">({reviewsData.totalReviews} đánh giá)</span>
             </div>
           </div>
+
+          {/* Form gửi đánh giá */}
+          <form onSubmit={handleSubmitReview} className="mb-10 bg-gray-50 border border-gray-200 rounded-xl p-6 space-y-4">
+            <h3 className="text-lg font-bold">Viết đánh giá của bạn</h3>
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-2">Chọn số sao</label>
+              <div className="flex items-center gap-2">
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <button
+                    key={star}
+                    type="button"
+                    onClick={() => setReviewRating(star)}
+                    className={`text-2xl transition-transform hover:scale-110 cursor-pointer ${
+                      star <= reviewRating ? "text-yellow-500" : "text-gray-300"
+                    }`}
+                    aria-label={`${star} sao`}
+                  >
+                    ★
+                  </button>
+                ))}
+                <span className="ml-2 text-sm font-medium text-gray-600">{reviewRating}/5 sao</span>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-2">Nhận xét</label>
+              <textarea
+                rows={3}
+                value={reviewComment}
+                onChange={(e) => setReviewComment(e.target.value)}
+                placeholder="Chia sẻ cảm nhận của bạn về sản phẩm..."
+                className="w-full rounded-lg border border-gray-300 bg-white p-3 text-sm outline-none focus:border-black"
+              />
+            </div>
+
+            {reviewError && <p className="text-sm font-medium text-red-600">{reviewError}</p>}
+            {reviewSuccess && <p className="text-sm font-medium text-green-600">{reviewSuccess}</p>}
+
+            <button
+              type="submit"
+              disabled={submittingReview}
+              className="px-6 py-2.5 bg-black text-white text-xs font-bold uppercase tracking-widest rounded-lg hover:bg-gray-800 transition-colors disabled:opacity-50"
+            >
+              {submittingReview ? "Đang gửi..." : "Gửi đánh giá"}
+            </button>
+          </form>
 
           {reviewsData.reviews.length === 0 ? (
             <p className="text-gray-500">
