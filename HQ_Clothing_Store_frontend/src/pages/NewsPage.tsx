@@ -153,7 +153,10 @@ const NewsPage = () => {
 
           {/* Danh mục bài viết */}
           {showFilters && (
-            <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
+            <div
+              id="news-category-tabs"
+              className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide scroll-mt-24"
+            >
               {categories.map((category) => {
                 const count = category === 'all' ? news.length : (categoryCounts.get(category) ?? 0);
                 const isActive = selectedCategory === category;
@@ -239,11 +242,10 @@ const NewsPage = () => {
               {/* Sidebar: ĐỌC NHIỀU NHẤT */}
               <aside className="lg:col-span-4 bg-white border border-gray-200/80 rounded-2xl p-5 flex flex-col justify-between shadow-xs">
                 <div>
-                  <div className="flex items-center justify-between pb-3 mb-3 border-b border-gray-100">
+                  <div className="pb-3 mb-3 border-b border-gray-100">
                     <h2 className="text-xs font-black uppercase tracking-[0.18em] text-black">
                       Đọc nhiều nhất
                     </h2>
-                    <ArrowRight size={14} className="text-gray-400" />
                   </div>
 
                   <div className="divide-y divide-gray-100">
@@ -277,9 +279,20 @@ const NewsPage = () => {
                 <button
                   type="button"
                   onClick={() => {
-                    setSelectedCategory('all');
+                    const currentIdx = categories.indexOf(selectedCategory);
+                    const nextCategory =
+                      categories.length > 1
+                        ? categories[(currentIdx + 1) % categories.length]
+                        : 'all';
+                    setShowFilters(true);
+                    setSelectedCategory(nextCategory);
                     setSearchTerm('');
                     setCurrentPage(1);
+                    window.setTimeout(() => {
+                      document
+                        .getElementById('news-category-tabs')
+                        ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }, 30);
                   }}
                   className="mt-4 pt-3 border-t border-gray-100 text-[11px] font-bold uppercase tracking-wider text-gray-500 hover:text-black flex items-center justify-between cursor-pointer transition-colors"
                 >

@@ -1,7 +1,9 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowRight,
+  Calendar,
+  CheckCircle2,
   Clock,
   ExternalLink,
   Leaf,
@@ -12,6 +14,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { toast } from "react-toastify";
 import {
   HQ_STORE_LOCATIONS,
   type StoreLocation,
@@ -44,10 +47,148 @@ const PHILOSOPHY_PILLARS = [
   },
 ];
 
+interface StoreAppointment {
+  code: string;
+  storeId: string;
+  storeName: string;
+  storeAddress: string;
+  service: string;
+  date: string;
+  timeSlot: string;
+  fullName: string;
+  phone: string;
+  note: string;
+  createdAt: string;
+}
+
+const APPOINTMENTS_STORAGE_KEY = "hq_store_appointments";
+
+const STYLING_SERVICES = [
+  "Tư vấn phối đồ cá nhân (Personal Styling)",
+  "Thử đồ & lấy số đo chuẩn (Tailoring)",
+  "Chỉnh sửa phom dáng / cắt gấu miễn phí",
+];
+
+const TIME_SLOTS = [
+  "09:30 - 11:00",
+  "11:00 - 14:00",
+  "14:00 - 17:30",
+  "18:00 - 20:30",
+];
+
+function getTodayIsoDate(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function readPrefilledCustomer(): { fullName: string; phone: string } {
+  const raw = sessionStorage.getItem("auth");
+  if (!raw) return { fullName: "", phone: "" };
+  try {
+    const parsed = JSON.parse(raw) as {
+      user?: { fullName?: string; full_name?: string; phone?: string; Phone?: string };
+    };
+    return {
+      fullName: parsed.user?.fullName || parsed.user?.full_name || "",
+      phone: parsed.user?.phone || parsed.user?.Phone || "",
+    };
+  } catch {
+    return { fullName: "", phone: "" };
+  }
+}
+
+function readSavedAppointments(): StoreAppointment[] {
+  const raw = localStorage.getItem(APPOINTMENTS_STORAGE_KEY);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as StoreAppointment[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 const AboutUsPage = () => {
   const navigate = useNavigate();
   const [selectedMapStore, setSelectedMapStore] =
     useState<StoreLocation | null>(null);
+
+  const [showBookingModal, setShowBookingModal] = useState(false);
+  const [todayIso] = useState<string>(getTodayIsoDate);
+  const [prefilledCustomer] = useState(readPrefilledCustomer);
+  const [bookingStoreId, setBookingStoreId] = useState<string>(
+    HQ_STORE_LOCATIONS[0].id
+  );
+  const [bookingService, setBookingService] = useState<string>(
+    STYLING_SERVICES[0]
+  );
+  const [bookingDate, setBookingDate] = useState<string>(getTodayIsoDate);
+  const [bookingSlot, setBookingSlot] = useState<string>(TIME_SLOTS[0]);
+  const [bookingName, setBookingName] = useState<string>(
+    prefilledCustomer.fullName
+  );
+  const [bookingPhone, setBookingPhone] = useState<string>(
+    prefilledCustomer.phone
+  );
+  const [bookingNote, setBookingNote] = useState<string>("");
+  const [bookingError, setBookingError] = useState<string>("");
+  const [confirmedAppointment, setConfirmedAppointment] =
+    useState<StoreAppointment | null>(null);
+  const [savedAppointments, setSavedAppointments] = useState<
+    StoreAppointment[]
+  >(readSavedAppointments);
+
+  const handleOpenBookingModal = () => {
+    setBookingError("");
+    setShowBookingModal(true);
+  };
+
+  const handleBookingSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    const trimmedName = bookingName.trim();
+    const trimmedPhone = bookingPhone.trim().replace(/\s+/g, "");
+
+    if (trimmedName.length < 2) {
+      setBookingError("Vui lòng nhập họ và tên hợp lệ.");
+      return;
+    }
+    if (!/^(0|\+84)[0-9]{9}$/.test(trimmedPhone)) {
+      setBookingError("Số điện thoại không hợp lệ (ví dụ: 0901234567).");
+      return;
+    }
+    if (!bookingDate || bookingDate < todayIso) {
+      setBookingError("Vui lòng chọn ngày hẹn từ hôm nay trở đi.");
+      return;
+    }
+
+    const store =
+      HQ_STORE_LOCATIONS.find((item) => item.id === bookingStoreId) ??
+      HQ_STORE_LOCATIONS[0];
+
+    const newAppointment: StoreAppointment = {
+      code: `ST-${String(Date.now()).slice(-6)}`,
+      storeId: store.id,
+      storeName: store.name,
+      storeAddress: store.address,
+      service: bookingService,
+      date: bookingDate,
+      timeSlot: bookingSlot,
+      fullName: trimmedName,
+      phone: trimmedPhone,
+      note: bookingNote.trim(),
+      createdAt: new Date().toISOString(),
+    };
+
+    const nextList = [newAppointment, ...savedAppointments].slice(0, 10);
+    localStorage.setItem(APPOINTMENTS_STORAGE_KEY, JSON.stringify(nextList));
+    setSavedAppointments(nextList);
+    setConfirmedAppointment(newAppointment);
+    setBookingError("");
+    toast.success(`Đã đặt lịch hẹn tại ${store.name}!`);
+  };
 
   const scrollToPhilosophy = () => {
     const el = document.getElementById("brand-philosophy");
@@ -214,7 +355,7 @@ const AboutUsPage = () => {
           </div>
           <button
             type="button"
-            onClick={() => navigate("/faq")}
+            onClick={handleOpenBookingModal}
             className="self-start rounded-full border border-neutral-300 bg-white px-4 py-2 text-xs font-medium text-neutral-800 transition hover:border-neutral-900 hover:text-black sm:self-auto"
           >
             Đặt lịch tư vấn tại Store →
@@ -372,6 +513,267 @@ const AboutUsPage = () => {
                 </a>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Store Styling Appointment Modal */}
+      {showBookingModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+          onClick={() => setShowBookingModal(false)}
+        >
+          <div
+            className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-neutral-200 px-6 py-4">
+              <div>
+                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-neutral-500">
+                  H&amp;Q PERSONAL STYLING
+                </p>
+                <h3 className="mt-0.5 text-lg font-bold text-neutral-950">
+                  Đặt lịch tư vấn tại Store
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowBookingModal(false)}
+                aria-label="Đóng biểu mẫu đặt lịch"
+                className="rounded-full p-2 text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-900"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {confirmedAppointment ? (
+              <div className="space-y-5 p-6">
+                <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
+                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
+                  <div className="space-y-1 text-xs">
+                    <p className="text-sm font-bold text-neutral-950">
+                      Đã giữ lịch hẹn thành công!
+                    </p>
+                    <p className="text-neutral-700">
+                      Mã lịch hẹn:{" "}
+                      <strong className="font-mono">
+                        {confirmedAppointment.code}
+                      </strong>
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-2.5 rounded-xl border border-neutral-200 bg-[#FAF9F6] p-4 text-xs">
+                  <div className="flex justify-between gap-4">
+                    <span className="text-neutral-500">Chi nhánh</span>
+                    <span className="text-right font-bold text-neutral-950">
+                      {confirmedAppointment.storeName}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-4">
+                    <span className="text-neutral-500">Địa chỉ</span>
+                    <span className="text-right text-neutral-800">
+                      {confirmedAppointment.storeAddress}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-4">
+                    <span className="text-neutral-500">Dịch vụ</span>
+                    <span className="text-right font-medium text-neutral-900">
+                      {confirmedAppointment.service}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-4">
+                    <span className="text-neutral-500">Thời gian</span>
+                    <span className="text-right font-semibold text-neutral-950">
+                      {confirmedAppointment.timeSlot} •{" "}
+                      {new Date(
+                        confirmedAppointment.date
+                      ).toLocaleDateString("vi-VN")}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-4">
+                    <span className="text-neutral-500">Khách hàng</span>
+                    <span className="text-right font-semibold text-neutral-950">
+                      {confirmedAppointment.fullName} —{" "}
+                      {confirmedAppointment.phone}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <a
+                    href={getStoreDirectionsUrl(
+                      HQ_STORE_LOCATIONS.find(
+                        (s) => s.id === confirmedAppointment.storeId
+                      ) ?? HQ_STORE_LOCATIONS[0]
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-neutral-950 px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-white transition hover:bg-neutral-800"
+                  >
+                    <MapPin className="h-3.5 w-3.5" />
+                    <span>Chỉ đường tới chi nhánh</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </a>
+
+                  <button
+                    type="button"
+                    onClick={() => setConfirmedAppointment(null)}
+                    className="rounded-full border border-neutral-300 px-4 py-2 text-xs font-semibold text-neutral-800 transition hover:border-neutral-950"
+                  >
+                    Đặt thêm lịch khác
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleBookingSubmit} className="space-y-4 p-6">
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-neutral-800">
+                    Chọn cửa hàng H&amp;Q Store
+                  </label>
+                  <select
+                    value={bookingStoreId}
+                    onChange={(event) => setBookingStoreId(event.target.value)}
+                    className="w-full rounded-xl border border-neutral-300 bg-[#FAF9F6] px-3.5 py-2.5 text-xs font-medium text-neutral-950 outline-none focus:border-neutral-950 focus:bg-white"
+                  >
+                    {HQ_STORE_LOCATIONS.map((store) => (
+                      <option key={store.id} value={store.id}>
+                        {store.name} — {store.address}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-neutral-800">
+                    Dịch vụ mong muốn
+                  </label>
+                  <select
+                    value={bookingService}
+                    onChange={(event) => setBookingService(event.target.value)}
+                    className="w-full rounded-xl border border-neutral-300 bg-[#FAF9F6] px-3.5 py-2.5 text-xs font-medium text-neutral-950 outline-none focus:border-neutral-950 focus:bg-white"
+                  >
+                    {STYLING_SERVICES.map((service) => (
+                      <option key={service} value={service}>
+                        {service}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-neutral-800">
+                      <Calendar className="h-3.5 w-3.5" />
+                      <span>Ngày hẹn</span>
+                    </label>
+                    <input
+                      type="date"
+                      min={todayIso}
+                      value={bookingDate}
+                      onChange={(event) => setBookingDate(event.target.value)}
+                      required
+                      className="w-full rounded-xl border border-neutral-300 bg-[#FAF9F6] px-3.5 py-2.5 text-xs font-medium text-neutral-950 outline-none focus:border-neutral-950 focus:bg-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-neutral-800">
+                      <Clock className="h-3.5 w-3.5" />
+                      <span>Khung giờ</span>
+                    </label>
+                    <select
+                      value={bookingSlot}
+                      onChange={(event) => setBookingSlot(event.target.value)}
+                      className="w-full rounded-xl border border-neutral-300 bg-[#FAF9F6] px-3.5 py-2.5 text-xs font-medium text-neutral-950 outline-none focus:border-neutral-950 focus:bg-white"
+                    >
+                      {TIME_SLOTS.map((slot) => (
+                        <option key={slot} value={slot}>
+                          {slot}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-neutral-800">
+                      Họ và tên <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={bookingName}
+                      onChange={(event) => setBookingName(event.target.value)}
+                      placeholder="Nguyễn Văn A"
+                      required
+                      className="w-full rounded-xl border border-neutral-300 bg-[#FAF9F6] px-3.5 py-2.5 text-xs text-neutral-950 outline-none focus:border-neutral-950 focus:bg-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-neutral-800">
+                      Số điện thoại <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="tel"
+                      value={bookingPhone}
+                      onChange={(event) => setBookingPhone(event.target.value)}
+                      placeholder="0901234567"
+                      required
+                      className="w-full rounded-xl border border-neutral-300 bg-[#FAF9F6] px-3.5 py-2.5 text-xs text-neutral-950 outline-none focus:border-neutral-950 focus:bg-white"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-neutral-800">
+                    Ghi chú phong cách / kích cỡ (không bắt buộc)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={bookingNote}
+                    onChange={(event) => setBookingNote(event.target.value)}
+                    placeholder="Ví dụ: Cần tư vấn áo Blazer size M cho sự kiện cuối tuần..."
+                    className="w-full rounded-xl border border-neutral-300 bg-[#FAF9F6] px-3.5 py-2 text-xs text-neutral-950 outline-none focus:border-neutral-950 focus:bg-white"
+                  />
+                </div>
+
+                {bookingError && (
+                  <p className="rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-600">
+                    {bookingError}
+                  </p>
+                )}
+
+                {savedAppointments.length > 0 && (
+                  <p className="text-[11px] text-neutral-500">
+                    Lịch hẹn gần nhất đã lưu:{" "}
+                    <strong className="font-mono text-neutral-800">
+                      {savedAppointments[0].code}
+                    </strong>{" "}
+                    ({savedAppointments[0].storeName} •{" "}
+                    {savedAppointments[0].timeSlot})
+                  </p>
+                )}
+
+                <div className="flex items-center justify-end gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowBookingModal(false)}
+                    className="rounded-full border border-neutral-300 px-5 py-2.5 text-xs font-medium text-neutral-700 hover:border-neutral-950"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="submit"
+                    className="inline-flex items-center gap-2 rounded-full bg-neutral-950 px-6 py-2.5 text-xs font-bold uppercase tracking-[0.1em] text-white transition hover:bg-neutral-800"
+                  >
+                    <span>Xác nhận đặt lịch</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       )}

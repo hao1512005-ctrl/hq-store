@@ -5,7 +5,7 @@ import ProductCard from "../components/ProductCard";
 import SidebarFilters, { type FilterState } from "../components/SidebarFilters";
 import { useProducts, useCart, useCategories } from "../services/hooks";
 import { productApi, type ReviewResponse } from "../services/api";
-import { buildCategorySearchParams, parseCategoryIdParam } from "../utils/productFilters";
+import { buildCategorySearchParams, filterProducts, parseCategoryIdParam, sortProducts } from "../utils/productFilters";
 import { getSafeProductImage, handleProductImageError } from "../utils/imageFallback";
 
 const SORT_OPTIONS = [
@@ -27,11 +27,12 @@ const ProductsPage = () => {
 
   // Filter state
   const [filters, setFilters] = useState<FilterState>({
-    search: "",
+    search: urlSearch,
     sizes: [],
     colors: [],
     minPrice: 0,
     maxPrice: 2000000,
+    isPriceFiltered: false,
     status: [],
     minRating: null,
   });
@@ -40,7 +41,12 @@ const ProductsPage = () => {
 
   // Rating summaries from product detail API
   const [productReviewSummaries, setProductReviewSummaries] = useState<Record<number, ReviewResponse>>({});
-  const [ratingLoading, setRatingLoading] = useState(false);
+  const [loadedSummariesSignature, setLoadedSummariesSignature] = useState<string>("");
+
+  const productsSignature = useMemo(
+    () => products.map((product) => product.id).join(","),
+    [products]
+  );
 
   // Fetch rating summaries using the same API as the product detail page
   useEffect(() => {
@@ -71,114 +77,30 @@ const ProductsPage = () => {
       })
       .finally(() => {
         if (!cancelled) {
-          setRatingLoading(false);
+          setLoadedSummariesSignature(productsSignature);
         }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [products]);
+  }, [products, productsSignature]);
+
+  const ratingsReady =
+    products.length === 0 || loadedSummariesSignature === productsSignature;
 
   const selectedCategory = categories.find((category) => category.id === categoryId);
 
   // Apply filters to products
-  const filteredProducts = useMemo(() => {
-    return products.filter(product => {
-      if (filters.search.trim()) {
-        const term = filters.search.trim().toLowerCase();
-        const matchesKeyword =
-          (product.name ?? "").toLowerCase().includes(term) ||
-          (product.brandText ?? "").toLowerCase().includes(term) ||
-          (product.description ?? "").toLowerCase().includes(term);
-        if (!matchesKeyword) {
-          return false;
-        }
-      }
+  const filteredProducts = useMemo(
+    () => filterProducts(products, filters, productReviewSummaries, ratingsReady),
+    [products, filters, productReviewSummaries, ratingsReady]
+  );
 
-      if (filters.minRating !== null && ratingLoading) {
-        return true;
-      }
-
-      // Lọc đánh giá từ N sao trở lên (>= N)
-      if (filters.minRating !== null) {
-        const summary = productReviewSummaries[product.id];
-        const avgRating = summary ? Number(summary.averageRating || 0) : 0;
-        if (avgRating < filters.minRating) {
-          return false;
-        }
-      }
-
-      // Check if any filters are active
-      const hasActiveFilters =
-        filters.sizes.length > 0 ||
-        filters.colors.length > 0 ||
-        filters.minPrice > 0 ||
-        filters.maxPrice < 2000000 ||
-        filters.status.length > 0;
-
-      // If no filters active, show all products
-      if (!hasActiveFilters) {
-        return true;
-      }
-
-      // Check if product has any variants that match the filters
-      const hasMatchingVariant = product.variants?.some(variant => {
-        // Check size filter
-        if (filters.sizes.length > 0 && !filters.sizes.includes(variant.size)) {
-          return false;
-        }
-
-        // Check color filter
-        if (filters.colors.length > 0 && !filters.colors.includes(variant.color)) {
-          return false;
-        }
-
-        // Check price filter
-        if (Number(variant.price) < filters.minPrice || Number(variant.price) > filters.maxPrice) {
-          return false;
-        }
-
-        // Check status filter based on stock_quantity
-        if (filters.status.length > 0) {
-          const isInStock = Number(variant.stockQuantity) > 0;
-          const isOutOfStock = Number(variant.stockQuantity) === 0;
-
-          const matchesStatus = filters.status.some(status => {
-            if (status === "in-stock" && isInStock) return true;
-            if (status === "out-of-stock" && isOutOfStock) return true;
-            return false;
-          });
-
-          if (!matchesStatus) {
-            return false;
-          }
-        }
-
-        return true;
-      });
-
-      return hasMatchingVariant ?? false;
-    });
-  }, [products, filters, productReviewSummaries, ratingLoading]);
-
-  const sortedProducts = useMemo(() => {
-    const sorted = [...filteredProducts];
-    if (sortOrder === "price-asc") {
-      sorted.sort((a, b) => {
-        const minPriceA = a.variants?.length ? Math.min(...a.variants.map(v => Number(v.price))) : 0;
-        const minPriceB = b.variants?.length ? Math.min(...b.variants.map(v => Number(v.price))) : 0;
-        return minPriceA - minPriceB;
-      });
-    } else if (sortOrder === "price-desc") {
-      sorted.sort((a, b) => {
-        const minPriceA = a.variants?.length ? Math.min(...a.variants.map(v => Number(v.price))) : 0;
-        const minPriceB = b.variants?.length ? Math.min(...b.variants.map(v => Number(v.price))) : 0;
-        return minPriceB - minPriceA;
-      });
-    }
-    return sorted;
-  }, [filteredProducts, sortOrder]);
+  const sortedProducts = useMemo(
+    () => sortProducts(filteredProducts, sortOrder),
+    [filteredProducts, sortOrder]
+  );
 
   const totalPages = Math.max(1, Math.ceil(sortedProducts.length / itemsPerPage));
   const safeCurrentPage = Math.min(currentPage, totalPages);
@@ -197,6 +119,12 @@ const ProductsPage = () => {
     setSearchParams(buildCategorySearchParams(searchParams, id));
     setCurrentPage(1);
   };
+
+  const handleClearUrlSearch = useCallback(() => {
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("search");
+    setSearchParams(nextParams);
+  }, [searchParams, setSearchParams]);
 
   if (error) return <div className="h-screen flex items-center justify-center text-red-500 uppercase font-black tracking-tight">Error: {error}</div>;
 
@@ -302,6 +230,7 @@ const ProductsPage = () => {
                       <SidebarFilters
                         products={products}
                         initialSearch={urlSearch}
+                        onClearUrlSearch={handleClearUrlSearch}
                         onFilterChange={handleFilterChange}
                         loading={loading}
                       />
