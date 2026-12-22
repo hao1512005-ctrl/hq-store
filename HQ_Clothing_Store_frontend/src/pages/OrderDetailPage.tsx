@@ -616,7 +616,7 @@ export default function OrderDetailPage() {
                 <p>
                   Cần hỗ trợ?{" "}
                   <Link
-                    to="/contact"
+                    to="/faq"
                     className="inline-flex items-center gap-0.5 font-semibold text-neutral-900 underline underline-offset-2 hover:text-black"
                   >
                     <span>Liên hệ bộ phận CSKH</span>

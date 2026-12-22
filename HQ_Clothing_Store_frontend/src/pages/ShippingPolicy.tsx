@@ -27,7 +27,7 @@ const ShippingPolicy = () => {
             Trang chủ
           </Link>
           <span>/</span>
-          <Link to="/contact" className="transition hover:text-neutral-950">
+          <Link to="/faq" className="transition hover:text-neutral-950">
             Hỗ trợ
           </Link>
           <span>/</span>

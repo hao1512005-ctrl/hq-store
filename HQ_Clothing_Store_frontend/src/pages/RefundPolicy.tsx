@@ -82,7 +82,7 @@ const RefundPolicy = () => {
             Trang chủ
           </Link>
           <span>/</span>
-          <Link to="/contact" className="transition hover:text-neutral-950">
+          <Link to="/faq" className="transition hover:text-neutral-950">
             Hỗ trợ
           </Link>
           <span>/</span>
@@ -245,7 +245,7 @@ const RefundPolicy = () => {
 
               <button
                 type="button"
-                onClick={() => navigate("/contact")}
+                onClick={() => navigate("/faq")}
                 className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-full bg-neutral-950 py-3 text-xs font-bold uppercase tracking-[0.12em] text-white transition hover:bg-neutral-800"
               >
                 <span>LIÊN HỆ HỖ TRỢ</span>

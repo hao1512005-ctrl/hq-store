@@ -214,7 +214,7 @@ const AboutUsPage = () => {
           </div>
           <button
             type="button"
-            onClick={() => navigate("/contact")}
+            onClick={() => navigate("/faq")}
             className="self-start rounded-full border border-neutral-300 bg-white px-4 py-2 text-xs font-medium text-neutral-800 transition hover:border-neutral-900 hover:text-black sm:self-auto"
           >
             Đặt lịch tư vấn tại Store →
