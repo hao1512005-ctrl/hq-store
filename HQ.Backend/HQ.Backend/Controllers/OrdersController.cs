@@ -1,6 +1,7 @@
 using HQ.Backend.Data;
 using HQ.Backend.DTOs;
 using HQ.Backend.Models;
+using HQ.Backend.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -221,6 +222,9 @@ namespace HQ.Backend.Controllers
                 _context.OrderItems.AddRange(orderItems);
                 await _context.SaveChangesAsync();
 
+                OrderNotificationHelper.AddOrderCreatedNotification(_context, order);
+                await _context.SaveChangesAsync();
+
                 await transaction.CommitAsync();
 
                 return Ok(new
@@ -375,6 +379,8 @@ namespace HQ.Backend.Controllers
                         Status = "Success",
                         CreatedAt = DateTime.UtcNow
                     });
+
+                    OrderNotificationHelper.AddPaymentSucceededNotification(_context, matchedOrder);
 
                     if (matchedOrder.UserId.HasValue)
                     {
@@ -602,6 +608,7 @@ namespace HQ.Backend.Controllers
 
                 order.Status = targetStatus;
                 _context.Orders.Update(order);
+                OrderNotificationHelper.AddStatusUpdatedNotification(_context, order, targetStatus);
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
 
@@ -665,6 +672,8 @@ namespace HQ.Backend.Controllers
                     CreatedAt = DateTime.UtcNow
                 });
 
+                OrderNotificationHelper.AddPaymentSucceededNotification(_context, order);
+
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
 
@@ -712,6 +721,7 @@ namespace HQ.Backend.Controllers
                 await RestoreOrderStockAsync(order.Id);
                 order.Status = "Cancel";
                 _context.Orders.Update(order);
+                OrderNotificationHelper.AddStatusUpdatedNotification(_context, order, "Cancel", canceledByCustomer: true);
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
 
@@ -746,6 +756,12 @@ namespace HQ.Backend.Controllers
                 {
                     await RestoreOrderStockAsync(order.Id);
                     order.Status = "Cancel";
+                    OrderNotificationHelper.AddStatusUpdatedNotification(
+                        _context,
+                        order,
+                        "Cancel",
+                        customMessage: $"Đơn hàng #{order.OrderCode} đã tự động hủy do quá thời hạn thanh toán 24 giờ."
+                    );
                 }
 
                 await _context.SaveChangesAsync();

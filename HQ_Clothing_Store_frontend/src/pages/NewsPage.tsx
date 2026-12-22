@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Search, ChevronLeft, ChevronRight, ArrowRight, SlidersHorizontal, X } from 'lucide-react';
 import { newsApi } from '../services/api';
 import { getSafeProductImage, handleProductImageError } from '../utils/imageFallback';
@@ -17,12 +17,23 @@ const ITEMS_PER_PAGE = 3;
 
 const NewsPage = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [news, setNews] = useState<NewsItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('all');
+  const selectedCategory = searchParams.get('category') || 'all';
   const [showFilters, setShowFilters] = useState(true);
   const [currentPage, setCurrentPage] = useState(1);
+
+  const setSelectedCategory = (category: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (category && category !== 'all') {
+      next.set('category', category);
+    } else {
+      next.delete('category');
+    }
+    setSearchParams(next);
+  };
 
   useEffect(() => {
     const fetchNews = async () => {

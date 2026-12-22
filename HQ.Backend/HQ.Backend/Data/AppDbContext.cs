@@ -22,6 +22,7 @@ namespace HQ.Backend.Data
         public DbSet<OrderItem> OrderItems { get; set; }
         public DbSet<Supplier> Suppliers { get; set; }
         public DbSet<PaymentTransaction> PaymentTransactions { get; set; }
+        public DbSet<Notification> Notifications { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -30,6 +31,9 @@ namespace HQ.Backend.Data
             modelBuilder.Entity<PaymentTransaction>()
                 .HasIndex(pt => new { pt.Provider, pt.ExternalTransactionId })
                 .IsUnique();
+
+            modelBuilder.Entity<Notification>()
+                .HasIndex(n => new { n.UserId, n.IsRead, n.CreatedAt });
         }
     }
 }

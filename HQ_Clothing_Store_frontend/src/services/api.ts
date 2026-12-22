@@ -1,5 +1,5 @@
 import axios from "axios";
-export const API_BASE = (import.meta.env.VITE_API_URL) + '/api';
+export const API_BASE = (import.meta.env.VITE_API_URL || "") + "/api";
 
 export interface Variant {
   id?: number;
@@ -244,6 +244,25 @@ export const cartApi = {
     return response.data;
   },
 
+  changeVariant: async (
+    cartItemId: number,
+    newVariantId: number
+  ): Promise<{
+    message: string;
+    merged: boolean;
+    targetCartItemId: number;
+    removedCartItemId?: number;
+    quantity: number;
+    variantId: number;
+    stockQuantity: number;
+  }> => {
+    const response = await axios.put(
+      `${API_BASE}/Cart/change-variant/${cartItemId}`,
+      { newVariantId }
+    );
+    return response.data;
+  },
+
   remove: async (cartItemId: number) => {
     const response = await axios.delete(`${API_BASE}/Cart/remove/${cartItemId}`);
     return response.data;
@@ -348,6 +367,39 @@ export const statsApi = {
     const response = await axios.get(`${API_BASE}/Statistics/dashboard`, {
       params: { range },
     });
+    return response.data;
+  },
+};
+
+export interface NotificationItem {
+  id: number;
+  orderId: number | null;
+  title: string;
+  message: string;
+  isRead: boolean;
+  createdAt: string;
+}
+
+export interface NotificationsResponse {
+  unreadCount: number;
+  notifications: NotificationItem[];
+}
+
+export const notificationsApi = {
+  getAll: async (): Promise<NotificationsResponse> => {
+    const response = await axios.get<NotificationsResponse>(`${API_BASE}/notifications`);
+    return response.data;
+  },
+  markAsRead: async (id: number): Promise<{ id: number; isRead: boolean; unreadCount: number }> => {
+    const response = await axios.put<{ id: number; isRead: boolean; unreadCount: number }>(
+      `${API_BASE}/notifications/${id}/read`
+    );
+    return response.data;
+  },
+  markAllAsRead: async (): Promise<{ updatedCount: number; unreadCount: number }> => {
+    const response = await axios.put<{ updatedCount: number; unreadCount: number }>(
+      `${API_BASE}/notifications/read-all`
+    );
     return response.data;
   },
 };

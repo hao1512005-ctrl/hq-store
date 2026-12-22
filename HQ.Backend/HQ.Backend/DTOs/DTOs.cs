@@ -17,6 +17,11 @@ public class UpdateCartItemRequest
     public int Quantity { get; set; }
 }
 
+public class ChangeCartVariantRequest
+{
+    public int NewVariantId { get; set; }
+}
+
 public class CreateOrderDto
 {
     public int? UserId { get; set; }

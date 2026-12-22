@@ -125,7 +125,7 @@ const SidebarFilters = ({
       maxPrice: effectiveMaxPrice,
       isPriceFiltered,
       status: effectiveStatus,
-      minRating: selectedRating,
+      exactRating: selectedRating,
     });
   }, [
     searchTerm,
@@ -438,7 +438,7 @@ const SidebarFilters = ({
                   selectedRating === star ? "text-white" : "text-gray-600"
                 }`}
               >
-                Từ {star} sao
+                {star} sao
               </span>
             </button>
           ))}

@@ -326,3 +326,33 @@ public class PaymentTransaction
     [Column("created_at")]
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
+
+[Table("notifications")]
+public class Notification
+{
+    [Key]
+    [Column("id")]
+    public int Id { get; set; }
+
+    [Column("user_id")]
+    public int UserId { get; set; }
+
+    [Column("order_id")]
+    public int? OrderId { get; set; }
+
+    [Required]
+    [Column("title")]
+    [MaxLength(150)]
+    public string Title { get; set; } = null!;
+
+    [Required]
+    [Column("message")]
+    [MaxLength(255)]
+    public string Message { get; set; } = null!;
+
+    [Column("is_read")]
+    public bool IsRead { get; set; } = false;
+
+    [Column("created_at")]
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}

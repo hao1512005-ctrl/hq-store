@@ -5,6 +5,7 @@ using HQ.Backend.Data;
 using HQ.Backend.DTOs;
 using HQ.Backend.Helpers;
 using HQ.Backend.Models;
+using HQ.Backend.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -266,6 +267,8 @@ namespace HQ.Backend.Controllers
                         Status = "Success",
                         CreatedAt = DateTime.UtcNow
                     });
+
+                    OrderNotificationHelper.AddPaymentSucceededNotification(_context, order);
 
                     await _context.SaveChangesAsync();
                     await transaction.CommitAsync();

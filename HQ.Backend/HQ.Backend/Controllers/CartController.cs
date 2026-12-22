@@ -116,6 +116,99 @@ namespace HQ.Backend.Controllers
             });
         }
 
+        [HttpPut("change-variant/{cartItemId}")]
+        public async Task<IActionResult> ChangeCartItemVariant(int cartItemId, [FromBody] ChangeCartVariantRequest request)
+        {
+            if (request == null || request.NewVariantId <= 0)
+                return BadRequest(new { message = "Phân loại sản phẩm mới không hợp lệ!" });
+
+            var cartItem = await _context.CartItems.FindAsync(cartItemId);
+            if (cartItem == null)
+                return NotFound(new { message = "Sản phẩm trong giỏ hàng không tồn tại!" });
+
+            var cart = await _context.Carts.FindAsync(cartItem.CartId);
+            var currentUserId = GetCurrentUserId();
+            if (cart == null || (!User.IsInRole("Admin") && (!currentUserId.HasValue || cart.UserId != currentUserId.Value)))
+            {
+                return Forbid();
+            }
+
+            var currentVariant = await _context.ProductVariants.FindAsync(cartItem.VariantId);
+            var newVariant = await _context.ProductVariants.FindAsync(request.NewVariantId);
+            if (currentVariant == null || newVariant == null)
+                return NotFound(new { message = "Phân loại sản phẩm không tồn tại!" });
+
+            if (currentVariant.ProductId != newVariant.ProductId)
+                return BadRequest(new { message = "Không thể chuyển sang phân loại của sản phẩm khác!" });
+
+            if (cartItem.VariantId == newVariant.Id)
+            {
+                return Ok(new
+                {
+                    message = "Phân loại không thay đổi.",
+                    merged = false,
+                    targetCartItemId = cartItem.Id,
+                    quantity = cartItem.Quantity,
+                    variantId = newVariant.Id,
+                    stockQuantity = newVariant.StockQuantity
+                });
+            }
+
+            var duplicateItem = await _context.CartItems
+                .FirstOrDefaultAsync(ci =>
+                    ci.CartId == cart.Id &&
+                    ci.VariantId == newVariant.Id &&
+                    ci.Id != cartItem.Id);
+
+            if (duplicateItem != null)
+            {
+                var mergedQuantity = duplicateItem.Quantity + cartItem.Quantity;
+                if (newVariant.StockQuantity < mergedQuantity)
+                {
+                    return BadRequest(new
+                    {
+                        message = $"Số lượng trong kho không đủ để gộp! Hiện còn {newVariant.StockQuantity} sản phẩm (trong giỏ đã có {duplicateItem.Quantity})."
+                    });
+                }
+
+                duplicateItem.Quantity = mergedQuantity;
+                _context.CartItems.Remove(cartItem);
+                await _context.SaveChangesAsync();
+
+                return Ok(new
+                {
+                    message = "Đã gộp sản phẩm trùng và tăng số lượng thành công!",
+                    merged = true,
+                    targetCartItemId = duplicateItem.Id,
+                    removedCartItemId = cartItem.Id,
+                    quantity = duplicateItem.Quantity,
+                    variantId = newVariant.Id,
+                    stockQuantity = newVariant.StockQuantity
+                });
+            }
+
+            if (newVariant.StockQuantity < cartItem.Quantity)
+            {
+                return BadRequest(new
+                {
+                    message = $"Phân bản đã chọn chỉ còn {newVariant.StockQuantity} sản phẩm trong kho."
+                });
+            }
+
+            cartItem.VariantId = newVariant.Id;
+            await _context.SaveChangesAsync();
+
+            return Ok(new
+            {
+                message = "Đã cập nhật phân loại sản phẩm!",
+                merged = false,
+                targetCartItemId = cartItem.Id,
+                quantity = cartItem.Quantity,
+                variantId = newVariant.Id,
+                stockQuantity = newVariant.StockQuantity
+            });
+        }
+
         [HttpGet("{userId}")]
         public async Task<IActionResult> GetCart(int userId)
         {
@@ -145,7 +238,18 @@ namespace HQ.Backend.Controllers
                             Quantity = joined.ci.Quantity,
                             Total = joined.v.Price * joined.ci.Quantity,
                             Image = p.ImageUrl,
-                            StockQuantity = joined.v.StockQuantity
+                            StockQuantity = joined.v.StockQuantity,
+                            AvailableVariants = _context.ProductVariants
+                                .Where(pv => pv.ProductId == p.Id)
+                                .Select(pv => new
+                                {
+                                    pv.Id,
+                                    pv.Size,
+                                    pv.Color,
+                                    pv.Price,
+                                    pv.StockQuantity
+                                })
+                                .ToList()
                         }).ToList()
                 })
                 .FirstOrDefaultAsync();
@@ -186,7 +290,18 @@ namespace HQ.Backend.Controllers
                             Quantity = joined.ci.Quantity,
                             Total = joined.v.Price * joined.ci.Quantity,
                             Image = p.ImageUrl,
-                            StockQuantity = joined.v.StockQuantity
+                            StockQuantity = joined.v.StockQuantity,
+                            AvailableVariants = _context.ProductVariants
+                                .Where(pv => pv.ProductId == p.Id)
+                                .Select(pv => new
+                                {
+                                    pv.Id,
+                                    pv.Size,
+                                    pv.Color,
+                                    pv.Price,
+                                    pv.StockQuantity
+                                })
+                                .ToList()
                         }).ToList()
                 })
                 .FirstOrDefaultAsync();

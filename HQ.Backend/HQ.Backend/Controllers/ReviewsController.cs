@@ -73,7 +73,7 @@ namespace HQ.Backend.Controllers
             }
 
             var reviews = await _context.Reviews
-                .Where(r => r.Rating >= rating)
+                .Where(r => r.Rating == rating)
                 .Join(_context.Users,
                     r => r.UserId,
                     u => u.Id,

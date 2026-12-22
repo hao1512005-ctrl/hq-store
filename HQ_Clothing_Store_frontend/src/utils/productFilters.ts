@@ -13,8 +13,22 @@ export interface ProductFilterCriteria {
   maxPrice: number;
   isPriceFiltered: boolean;
   status: string[];
-  minRating: number | null;
+  exactRating: number | null;
 }
+
+export const matchesExactStarRating = (
+  averageRating: number,
+  totalReviews: number,
+  targetStar: number
+): boolean => {
+  if (!Number.isInteger(targetStar) || targetStar < 1 || targetStar > 5) {
+    return false;
+  }
+  if (totalReviews <= 0 || !Number.isFinite(averageRating) || averageRating <= 0) {
+    return false;
+  }
+  return Math.round(averageRating) === targetStar;
+};
 
 export type VariantWithSnakeStock = Variant & {
   stock_quantity?: number | string;
@@ -174,10 +188,11 @@ export const filterProducts = (
       }
     }
 
-    if (filters.minRating !== null && ratingsReady) {
+    if (filters.exactRating !== null && ratingsReady) {
       const summary = reviewSummaries[product.id];
       const avgRating = summary ? Number(summary.averageRating || 0) : 0;
-      if (avgRating < filters.minRating) {
+      const totalReviews = summary ? Number(summary.totalReviews || 0) : 0;
+      if (!matchesExactStarRating(avgRating, totalReviews, filters.exactRating)) {
         return false;
       }
     }

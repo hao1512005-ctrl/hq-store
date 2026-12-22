@@ -34,7 +34,7 @@ const ProductsPage = () => {
     maxPrice: 2000000,
     isPriceFiltered: false,
     status: [],
-    minRating: null,
+    exactRating: null,
   });
   const [currentPage, setCurrentPage] = useState(1);
   const [sortOrder, setSortOrder] = useState<string>("default");

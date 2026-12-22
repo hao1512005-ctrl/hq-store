@@ -17,6 +17,9 @@ appsettings.Development.json
 artifacts/
 dist/
 dist-ssr/
+playwright-report/
+test-results/
+TestResults/
 
 # IDE & Editor
 .vs/

@@ -33,7 +33,7 @@ const DEFAULT_FILTERS: ProductFilterCriteria = {
   maxPrice: 2000000,
   isPriceFiltered: false,
   status: [],
-  minRating: null,
+  exactRating: null,
 };
 
 test("normalizeSearchText strips Vietnamese accents and đ cleanly", () => {
@@ -140,32 +140,63 @@ test("filterProducts intersects size, color, price, and stock status on the same
   );
 });
 
-test("filterProducts applies rating threshold only once review summaries are ready", () => {
+test("filterProducts matches exact star rating tier without merging higher ratings", () => {
   const products: Product[] = [
-    makeProduct(1, "Top Rated", [{ id: 1, size: "M", color: "Đen", price: 500000, stockQuantity: 1 }]),
-    makeProduct(2, "Low Rated", [{ id: 2, size: "M", color: "Đen", price: 500000, stockQuantity: 1 }]),
+    makeProduct(1, "One Star", [{ id: 1, size: "M", color: "Đen", price: 500000, stockQuantity: 1 }]),
+    makeProduct(2, "Two Stars", [{ id: 2, size: "M", color: "Đen", price: 500000, stockQuantity: 1 }]),
+    makeProduct(3, "Three Stars", [{ id: 3, size: "M", color: "Đen", price: 500000, stockQuantity: 1 }]),
+    makeProduct(4, "Four Stars", [{ id: 4, size: "M", color: "Đen", price: 500000, stockQuantity: 1 }]),
+    makeProduct(5, "Five Stars Rounded", [{ id: 5, size: "M", color: "Đen", price: 500000, stockQuantity: 1 }]),
+    makeProduct(6, "Perfect Five Stars", [{ id: 6, size: "M", color: "Đen", price: 500000, stockQuantity: 1 }]),
+    makeProduct(7, "Unrated", [{ id: 7, size: "M", color: "Đen", price: 500000, stockQuantity: 1 }]),
   ];
 
   const reviews: Record<number, ReviewResponse> = {
-    1: { averageRating: 4.5, totalReviews: 2, reviews: [] },
-    2: { averageRating: 3.2, totalReviews: 1, reviews: [] },
+    1: { averageRating: 1.2, totalReviews: 2, reviews: [] },
+    2: { averageRating: 2.3, totalReviews: 3, reviews: [] },
+    3: { averageRating: 3.1, totalReviews: 1, reviews: [] },
+    4: { averageRating: 4.4, totalReviews: 5, reviews: [] },
+    5: { averageRating: 4.5, totalReviews: 2, reviews: [] },
+    6: { averageRating: 5.0, totalReviews: 4, reviews: [] },
+    7: { averageRating: 0, totalReviews: 0, reviews: [] },
   };
 
   // While ratings are still loading, do not prematurely hide products
   assert.equal(
-    filterProducts(products, { ...DEFAULT_FILTERS, minRating: 4 }, {}, false).length,
-    2
+    filterProducts(products, { ...DEFAULT_FILTERS, exactRating: 4 }, {}, false).length,
+    7
   );
 
-  const fourStarsUp = filterProducts(
-    products,
-    { ...DEFAULT_FILTERS, minRating: 4 },
-    reviews,
-    true
+  // 5 stars: only 4.5..5.0 (ids 5 & 6), not 4.4
+  assert.deepEqual(
+    filterProducts(products, { ...DEFAULT_FILTERS, exactRating: 5 }, reviews, true).map((p) => p.id),
+    [5, 6]
+  );
+
+  // 4 stars: only 3.5..4.4 (id 4), excludes 5-star products
+  assert.deepEqual(
+    filterProducts(products, { ...DEFAULT_FILTERS, exactRating: 4 }, reviews, true).map((p) => p.id),
+    [4]
+  );
+
+  // 3, 2, 1 stars: strictly separated and excludes unrated product 7
+  assert.deepEqual(
+    filterProducts(products, { ...DEFAULT_FILTERS, exactRating: 3 }, reviews, true).map((p) => p.id),
+    [3]
   );
   assert.deepEqual(
-    fourStarsUp.map((p) => p.id),
+    filterProducts(products, { ...DEFAULT_FILTERS, exactRating: 2 }, reviews, true).map((p) => p.id),
+    [2]
+  );
+  assert.deepEqual(
+    filterProducts(products, { ...DEFAULT_FILTERS, exactRating: 1 }, reviews, true).map((p) => p.id),
     [1]
+  );
+
+  // Clearing exactRating restores all products
+  assert.equal(
+    filterProducts(products, { ...DEFAULT_FILTERS, exactRating: null }, reviews, true).length,
+    7
   );
 });
 

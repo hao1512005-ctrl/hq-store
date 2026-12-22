@@ -1,0 +1,611 @@
+{
+  "info": {
+    "name": "H&Q Store API Test Suite",
+    "_postman_id": "9d46aff1-hq-store-api-tests-2026",
+    "description": "Bộ API Test Collection cho H&Q Store: Auth & Token hết hạn, RBAC & IDOR, Lọc sao/Tìm kiếm, Đặt hàng - Voucher - Hủy đơn - Thông báo.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5157/api", "type": "string" },
+    { "key": "customerEmail", "value": "customer@example.com", "type": "string" },
+    { "key": "customerPassword", "value": "123456", "type": "string" },
+    { "key": "otherUserId", "value": "9999", "type": "string" },
+    { "key": "variantId", "value": "1", "type": "string" },
+    { "key": "searchKeyword", "value": "Ao", "type": "string" },
+    { "key": "expiredToken", "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6IjEiLCJleHAiOjE1MTYyMzkwMjJ9.invalidExpiredSignature", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "01 - Auth & Expired Token",
+      "item": [
+        {
+          "name": "Login Customer (Success)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('Response contains JWT token and user id', function () {",
+                  "    pm.expect(body).to.have.property('token').that.is.a('string').and.not.empty;",
+                  "    pm.expect(body).to.have.property('user');",
+                  "    pm.expect(body.user).to.have.property('id');",
+                  "    pm.expect(body.user).to.have.property('role');",
+                  "});",
+                  "pm.environment.set('customerToken', body.token);",
+                  "pm.environment.set('customerId', String(body.user.id));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{customerPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/Auth/login"
+          }
+        },
+        {
+          "name": "Login Wrong Password (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 401 for wrong credentials', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});",
+                  "pm.test('Returns Vietnamese error message', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"wrong-password-999\"\n}"
+            },
+            "url": "{{baseUrl}}/Auth/login"
+          }
+        },
+        {
+          "name": "Access Protected API Without Token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Unauthorized when Authorization header missing', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/notifications"
+          }
+        },
+        {
+          "name": "Access Protected API With Expired JWT Token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expired JWT returns 401 Unauthorized', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});",
+                  "pm.test('WWW-Authenticate header present on JWT failure', function () {",
+                  "    pm.expect(pm.response.headers.has('WWW-Authenticate')).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{expiredToken}}" }
+            ],
+            "url": "{{baseUrl}}/notifications"
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 - RBAC & IDOR Authorization",
+      "item": [
+        {
+          "name": "Customer Cannot Call Admin Orders API (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Customer receives 403 Forbidden on /orders/admin/all', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" }
+            ],
+            "url": "{{baseUrl}}/orders/admin/all"
+          }
+        },
+        {
+          "name": "Customer Cannot Call Verify Admin API (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Customer receives 403 Forbidden on /Auth/verify-admin', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" }
+            ],
+            "url": "{{baseUrl}}/Auth/verify-admin/{{customerId}}"
+          }
+        },
+        {
+          "name": "Customer Cannot View Another User Orders - IDOR Check (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('IDOR blocked with 403 Forbidden', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" }
+            ],
+            "url": "{{baseUrl}}/orders/user/{{otherUserId}}"
+          }
+        },
+        {
+          "name": "Customer Cannot Update Another User Info - IDOR Check (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('IDOR blocked with 403 Forbidden when updating other profile', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Attacker Name\",\n  \"phone\": \"0900000000\",\n  \"address\": \"Fake Address\"\n}"
+            },
+            "url": "{{baseUrl}}/Users/{{otherUserId}}/info"
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 - Products, Exact Star Filter & Search",
+      "item": [
+        {
+          "name": "Get All Products & Save First In-Stock Variant",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const products = pm.response.json();",
+                  "pm.test('Products payload is an array with variants', function () {",
+                  "    pm.expect(products).to.be.an('array').and.not.empty;",
+                  "    pm.expect(products[0]).to.have.property('id');",
+                  "    pm.expect(products[0]).to.have.property('name');",
+                  "    pm.expect(products[0]).to.have.property('variants').that.is.an('array');",
+                  "});",
+                  "for (const p of products) {",
+                  "    const available = (p.variants || []).find(v => v.stockQuantity > 0);",
+                  "    if (available) {",
+                  "        pm.environment.set('variantId', String(available.id));",
+                  "        break;",
+                  "    }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/Products"
+          }
+        },
+        {
+          "name": "Filter Products By Exact Rating = 4 Stars",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response is an array of matching products', function () {",
+                  "    pm.expect(pm.response.json()).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/Products?rating=4",
+              "host": ["{{baseUrl}}"],
+              "path": ["Products"],
+              "query": [{ "key": "rating", "value": "4" }]
+            }
+          }
+        },
+        {
+          "name": "Filter Products By Invalid Rating = 6 Returns 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Invalid rating query returns 400 Bad Request', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/Products?rating=6",
+              "host": ["{{baseUrl}}"],
+              "path": ["Products"],
+              "query": [{ "key": "rating", "value": "6" }]
+            }
+          }
+        },
+        {
+          "name": "Get Reviews By Exact Rating = 4 Stars",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const reviews = pm.response.json();",
+                  "pm.test('Every returned review has exact rating === 4', function () {",
+                  "    pm.expect(reviews).to.be.an('array');",
+                  "    reviews.forEach(r => pm.expect(r.rating).to.eql(4));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/Reviews/rating/4"
+          }
+        },
+        {
+          "name": "Search Products By Keyword",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Search returns 200 and array', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json()).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/Products?search={{searchKeyword}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["Products"],
+              "query": [{ "key": "search", "value": "{{searchKeyword}}" }]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 - Voucher, Order Creation, Payment Guard, Cancel & Notifications",
+      "item": [
+        {
+          "name": "Validate Invalid Promo Code Returns 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Invalid voucher returns 404', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/Promotions/validate/INVALID_VOUCHER_2026"
+          }
+        },
+        {
+          "name": "Create COD Order (Deducts Stock & Creates Notification)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Order created with status 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const order = pm.response.json();",
+                  "pm.test('Order payload contains id, orderCode, totalAmount, paymentMethod', function () {",
+                  "    pm.expect(order).to.have.property('id').that.is.a('number');",
+                  "    pm.expect(order).to.have.property('orderCode').that.startsWith('HQ');",
+                  "    pm.expect(order.paymentMethod).to.eql('COD');",
+                  "});",
+                  "pm.environment.set('createdOrderId', String(order.id));",
+                  "pm.environment.set('createdOrderCode', order.orderCode);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": {{customerId}},\n  \"fullName\": \"Nguyen Van Test\",\n  \"email\": \"{{customerEmail}}\",\n  \"phone\": \"0912345678\",\n  \"address\": \"120 Pho Hue, Ha Noi\",\n  \"paymentMethod\": \"COD\",\n  \"items\": [\n    { \"variantId\": {{variantId}}, \"quantity\": 1 }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/orders/create"
+          }
+        },
+        {
+          "name": "Verify Created Order Detail (Pending / Unpaid)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Order detail returns 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const data = pm.response.json();",
+                  "pm.test('Order starts in Pending + Unpaid state', function () {",
+                  "    pm.expect(data.status).to.eql('Pending');",
+                  "    pm.expect(data.paymentStatus).to.eql('Unpaid');",
+                  "    pm.expect(data.items).to.be.an('array').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" }
+            ],
+            "url": "{{baseUrl}}/orders/{{createdOrderId}}"
+          }
+        },
+        {
+          "name": "Reject VNPay Payment Creation For COD Order (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('COD order rejected by VNPay create-payment (400 or 503 if sandbox unconfigured)', function () {",
+                  "    pm.expect([400, 503]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderId\": {{createdOrderId}},\n  \"amount\": 1000\n}"
+            },
+            "url": "{{baseUrl}}/payment/create-payment"
+          }
+        },
+        {
+          "name": "Customer Cannot Update Order Status Directly (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Customer blocked from Admin status update with 403', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"Success\"\n}"
+            },
+            "url": "{{baseUrl}}/orders/{{createdOrderId}}/status"
+          }
+        },
+        {
+          "name": "Customer Cancels Pending Order (Restores Stock)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Cancel order returns 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "pm.test('Order status becomes Cancel', function () {",
+                  "    pm.expect(body.status).to.eql('Cancel');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" }
+            ],
+            "url": "{{baseUrl}}/orders/{{createdOrderId}}/cancel"
+          }
+        },
+        {
+          "name": "Get Customer Notifications After Order & Cancel",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Notifications returns 200 with unreadCount and list', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.unreadCount).to.be.a('number').and.at.least(1);",
+                  "    pm.expect(body.notifications).to.be.an('array').and.not.empty;",
+                  "    const hasCreatedNotif = body.notifications.some(n => String(n.orderId) === pm.environment.get('createdOrderId'));",
+                  "    pm.expect(hasCreatedNotif).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" }
+            ],
+            "url": "{{baseUrl}}/notifications"
+          }
+        },
+        {
+          "name": "Mark All Notifications As Read",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Read-all returns 200 and unreadCount = 0', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.unreadCount).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{customerToken}}" }
+            ],
+            "url": "{{baseUrl}}/notifications/read-all"
+          }
+        }
+      ]
+    }
+  ]
+}

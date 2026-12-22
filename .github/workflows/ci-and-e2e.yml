@@ -1,0 +1,98 @@
+name: CI & Automated Tests
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  backend-tests:
+    name: Backend (.NET 9 Build & xUnit Tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Restore & Test Backend
+        working-directory: HQ.Backend/HQ.Backend.Tests
+        run: |
+          dotnet restore HQ.Backend.Tests.csproj
+          dotnet test HQ.Backend.Tests.csproj --no-restore -c Release --logger "trx;LogFileName=backend-test-results.trx" --results-directory ./TestResults
+
+      - name: Upload Backend Test Results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-results
+          path: HQ.Backend/HQ.Backend.Tests/TestResults/
+
+  frontend-and-e2e:
+    name: Frontend Checks, Build & Playwright E2E
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: HQ_Clothing_Store_frontend/package-lock.json
+
+      - name: Install Frontend Dependencies
+        working-directory: HQ_Clothing_Store_frontend
+        run: npm ci
+
+      - name: TypeCheck, Lint, Unit Tests & Build
+        working-directory: HQ_Clothing_Store_frontend
+        run: |
+          npx tsc --noEmit
+          npx eslint src/components/Header.tsx src/utils/notificationFormat.ts src/utils/productFilters.ts tests/ e2e/ playwright.config.ts
+          npm run test:unit
+          npm run build
+
+      - name: Install Playwright Chromium Browser
+        working-directory: HQ_Clothing_Store_frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E Tests
+        working-directory: HQ_Clothing_Store_frontend
+        run: npm run test:e2e
+
+      - name: Publish Test Summary to GitHub Step Summary
+        if: always()
+        working-directory: HQ_Clothing_Store_frontend
+        run: |
+          node -e '
+            const fs = require("fs");
+            const path = "test-results/results.json";
+            if (!fs.existsSync(path)) { console.log("No Playwright JSON report found."); process.exit(0); }
+            const report = JSON.parse(fs.readFileSync(path, "utf8"));
+            const stats = report.stats || {};
+            const lines = [
+              "## H&Q Store Automated E2E Test Report (Playwright)",
+              "",
+              `- **Expected (Passed):** ${stats.expected ?? 0}`,
+              `- **Unexpected (Failed):** ${stats.unexpected ?? 0}`,
+              `- **Skipped:** ${stats.skipped ?? 0}`,
+              `- **Duration:** ${Math.round(stats.duration ?? 0)} ms`,
+              "",
+              "Download the full **playwright-report** artifact from this workflow run to inspect interactive HTML traces and screenshots."
+            ];
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
+          '
+
+      - name: Upload Playwright HTML & JUnit Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-e2e-report
+          path: |
+            HQ_Clothing_Store_frontend/playwright-report/
+            HQ_Clothing_Store_frontend/test-results/
+          retention-days: 30

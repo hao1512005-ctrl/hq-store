@@ -20,8 +20,13 @@ namespace HQ.Backend.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> GetProducts([FromQuery] int? category, [FromQuery] string? search = null)
+        public async Task<IActionResult> GetProducts([FromQuery] int? category, [FromQuery] string? search = null, [FromQuery] int? rating = null)
         {
+            if (rating.HasValue && (rating.Value < 1 || rating.Value > 5))
+            {
+                return BadRequest(new { message = "Số sao lọc phải từ 1 đến 5." });
+            }
+
             var productsQuery = _context.Products.AsQueryable();
 
             if (category.HasValue)
@@ -36,6 +41,31 @@ namespace HQ.Backend.Controllers
                     (p.Name != null && p.Name.ToLower().Contains(term)) ||
                     (p.BrandText != null && p.BrandText.ToLower().Contains(term)) ||
                     (p.Description != null && p.Description.ToLower().Contains(term)));
+            }
+
+            if (rating.HasValue)
+            {
+                var productAverages = await _context.Reviews
+                    .Where(r => r.Rating.HasValue)
+                    .GroupBy(r => r.ProductId)
+                    .Select(g => new
+                    {
+                        ProductId = g.Key,
+                        AvgRating = g.Average(r => r.Rating!.Value)
+                    })
+                    .ToListAsync();
+
+                var matchingProductIds = productAverages
+                    .Where(item =>
+                    {
+                        var roundedOneDecimal = Math.Round(item.AvgRating, 1, MidpointRounding.AwayFromZero);
+                        var roundedStar = (int)Math.Round(roundedOneDecimal, MidpointRounding.AwayFromZero);
+                        return roundedStar == rating.Value;
+                    })
+                    .Select(item => item.ProductId)
+                    .ToList();
+
+                productsQuery = productsQuery.Where(p => matchingProductIds.Contains(p.Id));
             }
 
             var products = await productsQuery

@@ -19,13 +19,22 @@ import {
   Zap,
 } from "lucide-react";
 import { toast } from "react-toastify";
-import { API_BASE, cartApi, promotionsApi } from "../services/api";
+import { API_BASE, cartApi, productApi, promotionsApi, type Variant } from "../services/api";
 import type { PromotionItem, PromotionValidationResult } from "../services/api";
 import { PromoSelectionModal } from "../components/PromoSelectionModal";
 import {
   getSafeProductImage,
   handleProductImageError,
 } from "../utils/imageFallback";
+import { compareProductSizes } from "../utils/productFilters";
+
+interface CartVariantOption {
+  id: number;
+  size: string;
+  color: string;
+  price: number;
+  stockQuantity: number;
+}
 
 interface CartItem {
   id: number;
@@ -39,6 +48,7 @@ interface CartItem {
   total: number;
   image: string;
   stockQuantity?: number;
+  availableVariants?: CartVariantOption[];
 }
 
 interface CartResponse {
@@ -90,6 +100,15 @@ const CartPage = () => {
   const [selectedItems, setSelectedItems] = useState<number[]>([]);
   const [wishlistIds, setWishlistIds] = useState<number[]>(readStoredWishlist);
   const [giftWrap, setGiftWrap] = useState(false);
+  const [quantityDrafts, setQuantityDrafts] = useState<Record<number, string>>(
+    {}
+  );
+  const [updatingVariantId, setUpdatingVariantId] = useState<number | null>(
+    null
+  );
+  const [fallbackVariantsByProduct, setFallbackVariantsByProduct] = useState<
+    Record<number, CartVariantOption[]>
+  >({});
 
   const userId = Number(sessionStorage.getItem("userId"));
 
@@ -106,6 +125,31 @@ const CartPage = () => {
       .then((res) => {
         if (!cancelled) {
           setCart(res.data);
+          const items = (res.data?.items || []) as CartItem[];
+          const missingVariants = items.some(
+            (i) => !i.availableVariants || i.availableVariants.length === 0
+          );
+          if (missingVariants && items.length > 0) {
+            productApi
+              .getAll()
+              .then((allProducts) => {
+                if (cancelled) return;
+                const map: Record<number, CartVariantOption[]> = {};
+                for (const p of allProducts) {
+                  map[p.id] = (p.variants || []).map((v: Variant) => ({
+                    id: Number(v.id ?? 0),
+                    size: v.size,
+                    color: v.color,
+                    price: Number(v.price),
+                    stockQuantity: Number(v.stockQuantity),
+                  }));
+                }
+                setFallbackVariantsByProduct(map);
+              })
+              .catch(() => {
+                // Keep empty fallback
+              });
+          }
         }
       })
       .catch((err) => {
@@ -139,11 +183,16 @@ const CartPage = () => {
     const targetItem = cart.items.find((item) => item.id === id);
     if (!targetItem) return;
 
-    const qty = Math.max(newQuantity, 1);
+    const qty = Math.max(Math.floor(newQuantity), 1);
     if (targetItem.stockQuantity !== undefined && qty > targetItem.stockQuantity) {
-      alert(
+      toast.error(
         `Số lượng trong kho không đủ! Chỉ còn ${targetItem.stockQuantity} sản phẩm.`
       );
+      setQuantityDrafts((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
       return;
     }
 
@@ -155,15 +204,99 @@ const CartPage = () => {
           : item
       );
       setCart({ ...cart, items: updatedItems });
+      setQuantityDrafts((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+      window.dispatchEvent(new Event("cartUpdated"));
     } catch (err) {
+      setQuantityDrafts((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
       if (axios.isAxiosError(err)) {
-        alert(
+        toast.error(
           (err.response?.data as { message?: string } | undefined)?.message ||
             "Không thể cập nhật số lượng sản phẩm."
         );
       } else {
-        alert("Không thể cập nhật số lượng sản phẩm.");
+        toast.error("Không thể cập nhật số lượng sản phẩm.");
       }
+    }
+  };
+
+  const commitQuantityDraft = (item: CartItem) => {
+    const raw = quantityDrafts[item.id];
+    if (raw === undefined) return;
+    const parsed = Number(raw.trim());
+    if (!Number.isFinite(parsed) || Math.floor(parsed) < 1) {
+      setQuantityDrafts((prev) => {
+        const next = { ...prev };
+        delete next[item.id];
+        return next;
+      });
+      return;
+    }
+    const clamped = Math.floor(parsed);
+    if (clamped === item.quantity) {
+      setQuantityDrafts((prev) => {
+        const next = { ...prev };
+        delete next[item.id];
+        return next;
+      });
+      return;
+    }
+    void handleQuantity(item.id, clamped);
+  };
+
+  const handleVariantChange = async (
+    item: CartItem,
+    nextVariant: CartVariantOption
+  ) => {
+    if (!cart || nextVariant.id === item.variantId) return;
+    if (updatingVariantId === item.id) return;
+
+    setUpdatingVariantId(item.id);
+    try {
+      const result = await cartApi.changeVariant(item.id, nextVariant.id);
+      const cartRes = await axios.get<CartResponse>(`${API_BASE}/cart/${userId}`);
+      setCart(cartRes.data);
+      setQuantityDrafts((prev) => {
+        const next = { ...prev };
+        delete next[item.id];
+        delete next[result.targetCartItemId];
+        return next;
+      });
+
+      if (result.merged) {
+        setSelectedItems((prev) => {
+          const wasOldSelected = prev.includes(item.id);
+          const filtered = prev.filter((id) => id !== item.id);
+          if (wasOldSelected && !filtered.includes(result.targetCartItemId)) {
+            return [...filtered, result.targetCartItemId];
+          }
+          return filtered;
+        });
+        toast.success(
+          `Đã gộp "${item.productName}" trùng màu/size (tổng SL: ${result.quantity}).`
+        );
+      } else {
+        toast.success("Đã cập nhật màu sắc / kích cỡ!");
+      }
+      window.dispatchEvent(new Event("cartUpdated"));
+    } catch (err) {
+      if (axios.isAxiosError(err)) {
+        toast.error(
+          (err.response?.data as { message?: string } | undefined)?.message ||
+            "Không thể đổi phân loại sản phẩm."
+        );
+      } else {
+        toast.error("Không thể đổi phân loại sản phẩm.");
+      }
+    } finally {
+      setUpdatingVariantId(null);
     }
   };
 
@@ -179,42 +312,16 @@ const CartPage = () => {
       const updatedItems = cart.items.filter((item) => item.id !== id);
       setCart({ ...cart, items: updatedItems });
       setSelectedItems((prev) => prev.filter((itemId) => itemId !== id));
+      window.dispatchEvent(new Event("cartUpdated"));
     } catch (err) {
       console.error("Lỗi xóa sản phẩm:", err);
       alert("Không thể xóa sản phẩm khỏi giỏ hàng");
     }
   };
 
-  const handleRemoveSelected = async () => {
-    if (!cart || selectedItems.length === 0) return;
-
-    const confirmDelete = window.confirm(
-      `Bạn có muốn xóa ${selectedItems.length} sản phẩm đã chọn khỏi giỏ hàng không?`
-    );
-    if (!confirmDelete) return;
-
-    const removedIds: number[] = [];
-    for (const itemId of selectedItems) {
-      try {
-        await cartApi.remove(itemId);
-        removedIds.push(itemId);
-      } catch (err) {
-        console.error("Lỗi xóa sản phẩm:", err);
-      }
-    }
-
-    if (removedIds.length > 0) {
-      const updatedItems = cart.items.filter(
-        (item) => !removedIds.includes(item.id)
-      );
-      setCart({ ...cart, items: updatedItems });
-      setSelectedItems((prev) =>
-        prev.filter((itemId) => !removedIds.includes(itemId))
-      );
-      toast.info(`Đã xóa ${removedIds.length} sản phẩm khỏi giỏ hàng.`);
-    } else {
-      alert("Không thể xóa các sản phẩm đã chọn.");
-    }
+  const handleClearSelection = () => {
+    if (selectedItems.length === 0) return;
+    setSelectedItems([]);
   };
 
   const handleSaveToWishlist = async (variantId: number) => {
@@ -403,12 +510,12 @@ const CartPage = () => {
 
                 <button
                   type="button"
-                  onClick={handleRemoveSelected}
+                  onClick={handleClearSelection}
                   disabled={selectedItems.length === 0}
-                  className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-neutral-500 transition hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-neutral-500 transition hover:text-neutral-950 disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  <span>XÓA CÁC MỤC ĐÃ CHỌN</span>
+                  <X className="h-3.5 w-3.5" />
+                  <span>BỎ CHỌN CÁC MỤC ĐÃ CHỌN</span>
                 </button>
               </div>
 
@@ -420,6 +527,19 @@ const CartPage = () => {
                     item.stockQuantity > 0 &&
                     item.stockQuantity <= 20;
                   const isSaved = wishlistIds.includes(item.variantId);
+                  const itemVariants =
+                    item.availableVariants && item.availableVariants.length > 0
+                      ? item.availableVariants
+                      : fallbackVariantsByProduct[item.productId] || [];
+                  const availableColors = Array.from(
+                    new Set(itemVariants.map((v) => v.color).filter(Boolean))
+                  );
+                  const variantsForCurrentColor = itemVariants
+                    .filter((v) => v.color === item.color)
+                    .sort((a, b) => compareProductSizes(a.size, b.size));
+                  const isUpdatingVariant = updatingVariantId === item.id;
+                  const draftQty =
+                    quantityDrafts[item.id] ?? String(item.quantity);
 
                   return (
                     <article
@@ -460,19 +580,112 @@ const CartPage = () => {
                             {item.productName}
                           </h2>
 
-                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-neutral-600">
-                            <span>
-                              Màu:{" "}
-                              <strong className="font-semibold text-neutral-900">
-                                {item.color}
-                              </strong>
-                            </span>
-                            <span>
-                              Kích cỡ:{" "}
-                              <strong className="font-semibold text-neutral-900">
-                                {item.size}
-                              </strong>
-                            </span>
+                          <div
+                            onClick={(event) => event.stopPropagation()}
+                            className="flex flex-wrap items-center gap-2.5 pt-0.5 text-xs text-neutral-600"
+                          >
+                            {availableColors.length > 0 ? (
+                              <label className="inline-flex items-center gap-1.5">
+                                <span className="text-[11px] text-neutral-500">
+                                  Màu:
+                                </span>
+                                <select
+                                  value={item.color}
+                                  disabled={
+                                    isUpdatingVariant ||
+                                    availableColors.length <= 1
+                                  }
+                                  aria-label={`Đổi màu cho ${item.productName}`}
+                                  onChange={(event) => {
+                                    const nextColor = event.target.value;
+                                    const sameSizeVariant = itemVariants.find(
+                                      (v) =>
+                                        v.color === nextColor &&
+                                        v.size === item.size &&
+                                        v.stockQuantity > 0
+                                    );
+                                    const inStockForColor = itemVariants.find(
+                                      (v) =>
+                                        v.color === nextColor &&
+                                        v.stockQuantity > 0
+                                    );
+                                    const anyForColor = itemVariants.find(
+                                      (v) => v.color === nextColor
+                                    );
+                                    const chosen =
+                                      sameSizeVariant ||
+                                      inStockForColor ||
+                                      anyForColor;
+                                    if (chosen) {
+                                      void handleVariantChange(item, chosen);
+                                    }
+                                  }}
+                                  className="cursor-pointer rounded-lg border border-neutral-200 bg-[#FAF9F6] px-2.5 py-1 text-xs font-semibold text-neutral-900 outline-none transition hover:border-neutral-400 focus:border-neutral-950 disabled:cursor-default disabled:opacity-80"
+                                >
+                                  {availableColors.map((colorOption) => (
+                                    <option
+                                      key={colorOption}
+                                      value={colorOption}
+                                    >
+                                      {colorOption}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                            ) : (
+                              <span>
+                                Màu:{" "}
+                                <strong className="font-semibold text-neutral-900">
+                                  {item.color}
+                                </strong>
+                              </span>
+                            )}
+
+                            {variantsForCurrentColor.length > 0 ? (
+                              <label className="inline-flex items-center gap-1.5">
+                                <span className="text-[11px] text-neutral-500">
+                                  Kích cỡ:
+                                </span>
+                                <select
+                                  value={item.size}
+                                  disabled={
+                                    isUpdatingVariant ||
+                                    variantsForCurrentColor.length <= 1
+                                  }
+                                  aria-label={`Đổi kích cỡ cho ${item.productName}`}
+                                  onChange={(event) => {
+                                    const nextSize = event.target.value;
+                                    const chosen = variantsForCurrentColor.find(
+                                      (v) => v.size === nextSize
+                                    );
+                                    if (chosen) {
+                                      void handleVariantChange(item, chosen);
+                                    }
+                                  }}
+                                  className="cursor-pointer rounded-lg border border-neutral-200 bg-[#FAF9F6] px-2.5 py-1 text-xs font-semibold text-neutral-900 outline-none transition hover:border-neutral-400 focus:border-neutral-950 disabled:cursor-default disabled:opacity-80"
+                                >
+                                  {variantsForCurrentColor.map((variantOpt) => (
+                                    <option
+                                      key={variantOpt.id}
+                                      value={variantOpt.size}
+                                      disabled={variantOpt.stockQuantity <= 0}
+                                    >
+                                      {variantOpt.size}
+                                      {variantOpt.stockQuantity <= 0
+                                        ? " (Hết hàng)"
+                                        : ""}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                            ) : (
+                              <span>
+                                Kích cỡ:{" "}
+                                <strong className="font-semibold text-neutral-900">
+                                  {item.size}
+                                </strong>
+                              </span>
+                            )}
                           </div>
 
                           {item.stockQuantity !== undefined &&
@@ -536,15 +749,17 @@ const CartPage = () => {
                         </div>
                       </div>
 
-                      {/* Quantity Stepper & Line Total */}
+                      {/* Quantity Stepper + Direct Input & Line Total */}
                       <div className="flex w-full items-center justify-between gap-5 border-t border-neutral-100 pt-3 sm:w-auto sm:justify-end sm:border-t-0 sm:pt-0">
-                        <div className="inline-flex items-center rounded-xl border border-neutral-200 bg-white px-1 py-0.5">
+                        <div
+                          onClick={(event) => event.stopPropagation()}
+                          className="inline-flex items-center rounded-xl border border-neutral-200 bg-white px-1 py-0.5 focus-within:border-neutral-950"
+                        >
                           <button
                             type="button"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              if (item.quantity === 1) handleRemove(item.id);
-                              else handleQuantity(item.id, item.quantity - 1);
+                            onClick={() => {
+                              if (item.quantity <= 1) void handleRemove(item.id);
+                              else void handleQuantity(item.id, item.quantity - 1);
                             }}
                             aria-label="Giảm số lượng"
                             className="flex h-8 w-8 items-center justify-center rounded-lg text-neutral-600 transition hover:bg-neutral-100 hover:text-black"
@@ -552,16 +767,33 @@ const CartPage = () => {
                             <Minus className="h-3.5 w-3.5" />
                           </button>
 
-                          <span className="w-8 text-center text-xs font-bold text-neutral-950">
-                            {item.quantity}
-                          </span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={item.stockQuantity ?? 999}
+                            value={draftQty}
+                            aria-label={`Số lượng cho ${item.productName}`}
+                            onChange={(event) => {
+                              const nextVal = event.target.value;
+                              setQuantityDrafts((prev) => ({
+                                ...prev,
+                                [item.id]: nextVal,
+                              }));
+                            }}
+                            onBlur={() => commitQuantityDraft(item)}
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter") {
+                                event.currentTarget.blur();
+                              }
+                            }}
+                            className="w-11 bg-transparent text-center text-xs font-bold text-neutral-950 outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                          />
 
                           <button
                             type="button"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              handleQuantity(item.id, item.quantity + 1);
-                            }}
+                            onClick={() =>
+                              void handleQuantity(item.id, item.quantity + 1)
+                            }
                             aria-label="Tăng số lượng"
                             className="flex h-8 w-8 items-center justify-center rounded-lg text-neutral-600 transition hover:bg-neutral-100 hover:text-black"
                           >
