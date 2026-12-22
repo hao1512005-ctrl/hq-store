@@ -21,7 +21,8 @@ if (!builder.Environment.IsEnvironment("Testing"))
         options.UseMySql(connectionString, ServerVersion.AutoDetect(connectionString)));
 }
 
-var allowedOrigin = builder.Configuration["Cors:AllowedOrigin"];
+var allowedOrigins = (builder.Configuration["Cors:AllowedOrigin"] ?? string.Empty)
+    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 var jwtSecret = builder.Configuration["Jwt:Secret"];
 if (string.IsNullOrWhiteSpace(jwtSecret))
 {
@@ -61,7 +62,7 @@ builder.Services.AddCors(options =>
     options.AddPolicy("AllowAll",
         policy =>
         {
-            policy.WithOrigins(string.IsNullOrWhiteSpace(allowedOrigin) ? Array.Empty<string>() : new[] { allowedOrigin })
+            policy.WithOrigins(allowedOrigins)
                   .AllowAnyHeader()
                   .AllowAnyMethod()
                   .AllowCredentials();
