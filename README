@@ -1,0 +1,52 @@
+# H&Q Store — E-commerce Web Application (BA & QA/QC Portfolio)
+
+> **Hệ thống website bán quần áo trực tuyến H&Q Store** — Dự án kết hợp mã nguồn hoàn chỉnh (ASP.NET Core 9.0, React 18/TypeScript, MySQL 8.0) và **bộ tài liệu Phân tích Nghiệp vụ (BA) & Kiểm thử Phần mềm (QA/QC)**.
+
+---
+
+## 1. Giới thiệu & Vai trò trong dự án
+* **Loại dự án:** Đồ án môn học Lập trình Web Nâng cao
+* **Repo cá nhân này:** Được tách lịch sử và tổ chức lại để trình bày **toàn bộ phần Phân tích nghiệp vụ (Business Analysis), Thiết kế hệ thống & Kiểm thử (QA/QC Testing)** do **Nguyễn Thị Hảo** thực hiện và chuẩn hóa sau dự án.
+* **Liên hệ:** Nguyễn Thị Hảo (`hao1512005@gmail.com`) | GitHub: [@hao1512005-ctrl](https://github.com/hao1512005-ctrl)
+
+---
+
+## 2. Tổng quan tính năng hệ thống
+
+### Khách hàng (Customer)
+* Đăng ký, đăng nhập, quên mật khẩu, cập nhật thông tin cá nhân & đổi mật khẩu.
+* Tìm kiếm & lọc sản phẩm theo danh mục, kích cỡ, màu sắc, khoảng giá.
+* Xem chi tiết biến thể sản phẩm (size, màu, SKU, tồn kho) & đánh giá sản phẩm.
+* Quản lý giỏ hàng, danh sách yêu thích (Wishlist).
+* Áp dụng mã giảm giá (Voucher), đặt hàng & thanh toán (COD, Chuyển khoản QR, VNPAY).
+* Theo dõi lịch sử mua hàng & trạng thái đơn hàng.
+
+### Quản trị viên (Admin)
+* Dashboard tổng quan doanh thu, đơn hàng, khách hàng mới & tồn kho.
+* Quản lý sản phẩm, biến thể, danh mục & nhà cung cấp.
+* Quản lý kho hàng (tồn kho, nhập kho, cảnh báo sắp hết hàng).
+* Quản lý đơn hàng, cập nhật trạng thái xử lý.
+* Quản lý khách hàng, chương trình khuyến mại & tin tức/FAQ.
+* Báo cáo thống kê kinh doanh.
+
+---
+
+## 3. Công nghệ sử dụng (Tech Stack)
+* **Frontend:** React 18, TypeScript, Tailwind CSS, Axios, Recharts, Lucide React
+* **Backend:** ASP.NET Core 9.0 Web API, Entity Framework Core (Pomelo MySQL), BCrypt.Net
+* **Database:** MySQL 8.0
+* **Deployment & Tools:** Docker, Git/GitHub, Postman (API Testing)
+
+---
+
+## 4. Cấu trúc thư mục
+```text
+hq-store/
+├── HQ_Clothing_Store/
+│   ├── HQ.Backend/            # RESTful API (ASP.NET Core 9.0)
+│   ├── frontend/              # Giao diện người dùng (React 18 + TypeScript)
+│   ├── database/              # Script/cấu trúc CSDL MySQL
+│   └── docs/                  # Tài liệu thiết kế, phân tích & kiểm thử
+├── 01-ba-documents/           # (Đang cập nhật) BRD/SRS, User Stories & AC, Business Rules, UML/ERD
+├── 02-qa-testing/             # (Đang cập nhật) Test Plan, Test Cases, Bug Report, Postman Collection
+└── README.md

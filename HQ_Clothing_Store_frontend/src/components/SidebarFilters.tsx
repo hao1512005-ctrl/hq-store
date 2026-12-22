@@ -15,13 +15,23 @@ export interface FilterState {
 
 interface SidebarFiltersProps {
   products: Product[];
+  initialSearch?: string;
   onFilterChange: (filters: FilterState) => void;
   loading?: boolean;
 }
 
-const SidebarFilters = ({ products, onFilterChange, loading = false }: SidebarFiltersProps) => {
+const SidebarFilters = ({
+  products,
+  initialSearch = "",
+  onFilterChange,
+  loading = false,
+}: SidebarFiltersProps) => {
   const [openMenus, setOpenMenus] = useState<string[]>(["Kích thước", "Khoảng giá"]);
-  const [searchTerm, setSearchTerm] = useState<string>("");
+  const [searchOverride, setSearchOverride] = useState<{ value: string; forInitial: string } | null>(null);
+  const searchTerm =
+    searchOverride && searchOverride.forInitial === initialSearch
+      ? searchOverride.value
+      : initialSearch;
   const [selectedSizes, setSelectedSizes] = useState<string[]>([]);
   const [selectedColors, setSelectedColors] = useState<string[]>([]);
   const [customMaxPrice, setCustomMaxPrice] = useState<CustomMaxPriceState | null>(null);
@@ -134,7 +144,7 @@ const SidebarFilters = ({ products, onFilterChange, loading = false }: SidebarFi
   };
 
   const clearAllFilters = () => {
-    setSearchTerm("");
+    setSearchOverride({ value: "", forInitial: initialSearch });
     setSelectedSizes([]);
     setSelectedColors([]);
     setSelectedStatus([]);
@@ -168,14 +178,14 @@ const SidebarFilters = ({ products, onFilterChange, loading = false }: SidebarFi
           <input
             type="text"
             value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            onChange={(e) => setSearchOverride({ value: e.target.value, forInitial: initialSearch })}
             placeholder="Tìm tên sản phẩm..."
             className="w-full pl-8 pr-7 py-2 text-xs border border-gray-200 rounded-lg outline-none focus:border-black transition-colors"
           />
           {searchTerm && (
             <button
               type="button"
-              onClick={() => setSearchTerm("")}
+              onClick={() => setSearchOverride({ value: "", forInitial: initialSearch })}
               className="absolute right-2 text-gray-400 hover:text-black cursor-pointer"
               aria-label="Xóa từ khóa"
             >

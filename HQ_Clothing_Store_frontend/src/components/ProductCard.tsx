@@ -347,14 +347,37 @@ const ProductCard: React.FC<ProductCardProps> = ({
         </div>
       </div>
 
-      <div className="flex justify-between items-start px-0.5">
-        <div className="flex flex-col gap-1">
+      <div className="flex justify-between items-start px-0.5 pt-0.5 gap-3">
+        <div className="flex flex-col gap-1 min-w-0">
           <p className="text-[9px] text-gray-400 font-bold uppercase tracking-[0.15em] leading-none">
             {brandText || 'H&Q'}
           </p>
-          <h3 className="text-black text-[11px] uppercase font-bold tracking-tight leading-tight">
+          <h3 className="text-black text-[11px] uppercase font-bold tracking-tight leading-tight line-clamp-1">
             {name}
           </h3>
+          {availableColors.length > 0 && (
+            <div className="flex items-center gap-1.5 mt-1">
+              {availableColors.slice(0, 6).map((color) => (
+                <button
+                  key={color}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSelectedColor(color);
+                    if (selectedSize && !variants.some((v) => v.color === color && v.size === selectedSize)) {
+                      setSelectedSize(null);
+                    }
+                  }}
+                  title={color}
+                  aria-label={`Chọn màu ${color}`}
+                  className={`w-3.5 h-3.5 rounded-full border border-gray-300 transition-all cursor-pointer ${
+                    selectedColor === color ? 'ring-1 ring-offset-2 ring-black scale-110' : 'hover:scale-110'
+                  }`}
+                  style={{ backgroundColor: getColorHex(color) }}
+                />
+              ))}
+            </div>
+          )}
         </div>
         <p className="text-[11px] font-bold text-black shrink-0">
           {displayPrice.toLocaleString()}đ

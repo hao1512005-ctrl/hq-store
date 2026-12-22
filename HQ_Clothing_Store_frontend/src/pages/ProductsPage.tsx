@@ -9,6 +9,7 @@ import { buildCategorySearchParams, parseCategoryIdParam } from "../utils/produc
 const ProductsPage = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const categoryId = parseCategoryIdParam(searchParams.get("category"));
+  const urlSearch = searchParams.get("search") ?? "";
   const { products, loading, error } = useProducts(categoryId);
   const { categories } = useCategories();
   const { addToCart } = useCart();
@@ -254,6 +255,7 @@ const ProductsPage = () => {
         <aside className="shrink-0 lg:overflow-y-auto scrollbar-hide w-full lg:w-64">
           <SidebarFilters 
             products={products}
+            initialSearch={urlSearch}
             onFilterChange={handleFilterChange}
             loading={loading}
           />

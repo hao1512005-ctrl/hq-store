@@ -1,6 +1,6 @@
-import { Menu, ShoppingBag, User, Heart } from "lucide-react";
+import { Menu, ShoppingBag, User, Heart, Search, X } from "lucide-react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useCategories } from "../services/hooks";
 import { useNewsTitles } from "../services/hooks";
 
@@ -12,6 +12,9 @@ const Header = () => {
   const [isProductsDropdownOpen, setIsProductsDropdownOpen] = useState(false);
   const [isNewsDropdownOpen, setIsNewsDropdownOpen] = useState(false);
   const [isNavMenuOpen, setIsNavMenuOpen] = useState(false);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [quickSearchTerm, setQuickSearchTerm] = useState("");
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const { categories } = useCategories();
   const { newsTitles } = useNewsTitles();
 
@@ -37,16 +40,30 @@ const Header = () => {
       if (!target.closest('.nav-menu') && !target.closest('.nav-button')) {
         setIsNavMenuOpen(false);
       }
+      if (!target.closest('.header-search-box') && !target.closest('.header-search-btn')) {
+        setIsSearchOpen(false);
+      }
     };
 
-    if (isDropdownOpen || isNavMenuOpen) {
+    if (isDropdownOpen || isNavMenuOpen || isSearchOpen) {
       document.addEventListener('mousedown', handleClickOutside);
     }
 
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
     };
-  }, [isDropdownOpen, isNavMenuOpen]);
+  }, [isDropdownOpen, isNavMenuOpen, isSearchOpen]);
+
+  const handleQuickSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = quickSearchTerm.trim();
+    setIsSearchOpen(false);
+    if (trimmed) {
+      navigate(`/products?search=${encodeURIComponent(trimmed)}`);
+    } else {
+      navigate("/products");
+    }
+  };
 
   const handleLogout = () => {
     setIsDropdownOpen(false);
@@ -175,7 +192,58 @@ const Header = () => {
       </div>
 
       {/* RIGHT: Actions */}
-      <div className="flex items-center justify-end gap-2 md:gap-4 flex-1">
+      <div className="flex items-center justify-end gap-1.5 md:gap-3 flex-1 relative">
+        <div className="relative flex items-center">
+          <button
+            type="button"
+            onClick={() => {
+              const nextOpen = !isSearchOpen;
+              setIsSearchOpen(nextOpen);
+              if (nextOpen) {
+                window.setTimeout(() => searchInputRef.current?.focus(), 50);
+              }
+            }}
+            className={`header-search-btn p-2 rounded-full transition-colors hover:bg-gray-100 cursor-pointer ${isSearchOpen ? 'bg-gray-100' : ''}`}
+            title="Tìm kiếm sản phẩm"
+            aria-label="Tìm kiếm sản phẩm"
+          >
+            <Search size={20} />
+          </button>
+
+          {isSearchOpen && (
+            <form
+              onSubmit={handleQuickSearchSubmit}
+              className="header-search-box fixed sm:absolute left-4 right-4 sm:left-auto sm:right-0 top-[72px] sm:top-full sm:mt-3 w-auto sm:w-80 bg-white border border-gray-200 rounded-xl shadow-xl p-2 flex items-center gap-2 z-50"
+            >
+              <Search size={16} className="text-gray-400 ml-2 shrink-0" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={quickSearchTerm}
+                onChange={(e) => setQuickSearchTerm(e.target.value)}
+                placeholder="Tìm blazer, áo thun, sơ mi..."
+                className="flex-1 text-sm text-gray-900 placeholder:text-gray-400 outline-none bg-transparent py-1.5"
+              />
+              {quickSearchTerm && (
+                <button
+                  type="button"
+                  onClick={() => setQuickSearchTerm("")}
+                  className="p-1 text-gray-400 hover:text-black cursor-pointer"
+                  aria-label="Xóa từ khóa"
+                >
+                  <X size={14} />
+                </button>
+              )}
+              <button
+                type="submit"
+                className="bg-black text-white px-3 py-1.5 rounded-lg text-[11px] font-bold uppercase tracking-wider hover:bg-zinc-800 transition-colors shrink-0 cursor-pointer"
+              >
+                Tìm
+              </button>
+            </form>
+          )}
+        </div>
+
         <button 
           onClick={() => navigate("/wishlist")}
           className={`p-2 rounded-full transition-colors hover:bg-gray-100 ${location.pathname === '/wishlist' ? 'bg-gray-100' : ''}`}
