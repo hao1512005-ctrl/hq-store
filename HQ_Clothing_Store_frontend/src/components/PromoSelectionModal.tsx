@@ -1,4 +1,5 @@
 import type { PromotionItem } from "../services/api";
+import { formatPromotionDate, formatPromotionDiscount } from "../utils/promotionFormat";
 
 interface PromoSelectionModalProps {
   isOpen: boolean;
@@ -36,9 +37,9 @@ export const PromoSelectionModal = ({
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-[0.25em] text-slate-500">{promo.code}</p>
-                    <p className="mt-2 text-base font-bold text-slate-900">{promo.discountText}</p>
+                    <p className="mt-2 text-base font-bold text-slate-900">{formatPromotionDiscount(promo)}</p>
                     <p className="mt-1 text-sm text-slate-600">{promo.description}</p>
-                    <p className="mt-1 text-xs text-slate-400">HSD: {promo.endDate}</p>
+                    <p className="mt-1 text-xs text-slate-400">HSD: {formatPromotionDate(promo.endDate)}</p>
                   </div>
                   <button
                     onClick={() => onSelectPromo(promo)}

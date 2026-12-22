@@ -56,6 +56,7 @@ builder.Services.AddAuthorization();
 builder.Services.AddHostedService<UnpaidOrdersCleanupService>();
 builder.Services.AddSingleton(new OtpChallengeStore<User>(TimeProvider.System));
 builder.Services.AddSingleton(new OtpChallengeStore<string>(TimeProvider.System));
+builder.Services.AddHttpClient<IOtpEmailSender, HttpOtpEmailSender>();
 
 builder.Services.AddCors(options =>
 {

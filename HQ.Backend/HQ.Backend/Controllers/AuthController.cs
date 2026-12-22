@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Mail;
@@ -27,6 +27,7 @@ namespace HQ.Backend.Controllers
         private readonly AppDbContext _context;
         private readonly IConfiguration _configuration; // Khai báo IConfiguration để đọc biến môi trường
         private readonly OtpChallengeStore<User> _registerOtpStorage;
+        private readonly IOtpEmailSender _emailSender;
 
         public class VerifyRegisterOtpDto { public string Email { get; set; } public string Otp { get; set; } }
 
@@ -34,11 +35,13 @@ namespace HQ.Backend.Controllers
         public AuthController(
             AppDbContext context,
             IConfiguration configuration,
-            OtpChallengeStore<User> registerOtpStorage)
+            OtpChallengeStore<User> registerOtpStorage,
+            IOtpEmailSender? emailSender = null)
         { 
             _context = context; 
             _configuration = configuration;
             _registerOtpStorage = registerOtpStorage;
+            _emailSender = emailSender ?? new HttpOtpEmailSender(new HttpClient(), configuration);
         }
 
         [HttpPost("register")]
@@ -86,10 +89,14 @@ namespace HQ.Backend.Controllers
                 return StatusCode(StatusCodes.Status429TooManyRequests, new { message = "Vui lòng chờ trước khi yêu cầu mã OTP mới." });
             }
 
-            bool isSent = await SendEmailAsync(email, "[H&Q Store] Mã OTP Xác Thực Đăng Ký Tài Khoản", issue.Code!);
-            if (isSent) 
+            bool isSent = await _emailSender.SendOtpAsync(
+                email,
+                "[H&Q Store] Mã OTP Xác Thực Đăng Ký Tài Khoản",
+                issue.Code!,
+                "Cảm ơn bạn đã đăng ký tài khoản tại H&Q Store.");
+            if (isSent)
             {
-                return Ok(new { message = "Mã OTP đã được gửi thật qua API Brevo!" });
+                return Ok(new { message = "Mã OTP đã được gửi tới email của bạn!" });
             }
 
             _registerOtpStorage.Remove(email);
@@ -265,57 +272,6 @@ namespace HQ.Backend.Controllers
             }
 
             return Ok(new { message = "Xác thực Admin thành công!" });
-        }
-
-        private async Task<bool> SendEmailAsync(string toEmail, string subject, string body)
-        {
-            try
-            {
-                // Đọc API Key từ Biến môi trường (Railway hoặc file cấu hình local)
-                string brevoApiKey = _configuration["Brevo:ApiKey"];
-
-                if (string.IsNullOrWhiteSpace(brevoApiKey) ||
-                    brevoApiKey.Contains("YOUR_", StringComparison.OrdinalIgnoreCase) ||
-                    brevoApiKey.Contains("PLACEHOLDER", StringComparison.OrdinalIgnoreCase))
-                {
-                    Console.WriteLine("[Brevo Error]: Không tìm thấy API Key trong cấu hình hệ thống!");
-                    return false;
-                }
-
-                using (var client = new HttpClient())
-                {
-                    client.BaseAddress = new Uri("https://api.brevo.com/v3/");
-                    client.DefaultRequestHeaders.Add("api-key", brevoApiKey); // Sử dụng biến an toàn
-                    client.DefaultRequestHeaders.Accept.Add(new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue("application/json"));
-
-                    var emailData = new
-                    {
-                        sender = new { name = "H&Q Store", email = "hao1512005@gmail.com" },
-                        to = new[] { new { email = toEmail, name = "Khách Hàng" } },
-                        subject = subject,
-                        htmlContent = $@"<h3>Mã OTP xác thực của bạn là: <b style='color:blue; font-size:24px;'>{body}</b></h3>"
-                    };
-
-                    var options = new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase };
-                    var jsonContent = new StringContent(System.Text.Json.JsonSerializer.Serialize(emailData, options), System.Text.Encoding.UTF8, "application/json");
-
-                    var response = await client.PostAsync("smtp/email", jsonContent);
-
-                    // Bổ sung thêm log kiểm tra phản hồi từ Brevo nếu gặp lỗi
-                    if (!response.IsSuccessStatusCode)
-                    {
-                        string errorResponse = await response.Content.ReadAsStringAsync();
-                        Console.WriteLine($"[Brevo API Response Error] StatusCode: {response.StatusCode}, Content: {errorResponse}");
-                    }
-
-                    return response.IsSuccessStatusCode;
-                }
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine("[Brevo API Exception]: " + ex.Message);
-                return false;
-            }
         }
 
         private string GenerateJwtToken(User user)

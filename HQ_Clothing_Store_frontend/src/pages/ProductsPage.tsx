@@ -4,11 +4,11 @@ import ProductCard from "../components/ProductCard";
 import SidebarFilters, { type FilterState } from "../components/SidebarFilters";
 import { useProducts, useCart, useCategories } from "../services/hooks";
 import { productApi, type ReviewResponse } from "../services/api";
+import { buildCategorySearchParams, parseCategoryIdParam } from "../utils/productFilters";
 
 const ProductsPage = () => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const categoryIdParam = searchParams.get("category");
-  const categoryId = categoryIdParam ? Number(categoryIdParam) : undefined;
+  const categoryId = parseCategoryIdParam(searchParams.get("category"));
   const { products, loading, error } = useProducts(categoryId);
   const { categories } = useCategories();
   const { addToCart } = useCart();
@@ -183,12 +183,7 @@ const ProductsPage = () => {
   }, []);
 
   const handleCategoryClick = (id?: number) => {
-    if (id) {
-      searchParams.set("category", id.toString());
-    } else {
-      searchParams.delete("category");
-    }
-    setSearchParams(searchParams);
+    setSearchParams(buildCategorySearchParams(searchParams, id));
     setCurrentPage(1);
   };
 

@@ -6,6 +6,8 @@ import NewsCard from '../components/NewsCard';
 import ServicesCard from '../components/ServicesCard';
 import PromotionCard from '../components/PromotionCard';
 import { useCart, useProducts, useNews, useServices, usePromotions } from '../services/hooks';
+import { getSafeProductImage, handleProductImageError } from '../utils/imageFallback';
+import { formatPromotionDiscount } from '../utils/promotionFormat';
 
 const Home = () => {
   const navigate = useNavigate();
@@ -17,15 +19,15 @@ const Home = () => {
 
   // Lấy 6 sản phẩm mới nhất (ID lớn nhất) từ danh sách
   const latestProducts = [...products].sort((a, b) => b.id - a.id).slice(0, 6);
-  const carouselItems = latestProducts.map(p => ({ 
-    id: p.id, 
-    imgUrl: p.imageUrl || "https://via.placeholder.com/1500x2000" 
+  const carouselItems = latestProducts.map(p => ({
+    id: p.id,
+    imgUrl: getSafeProductImage(p.imageUrl)
   }));
 
   // Tự động lấy 4 ảnh sản phẩm cho phần Tư Duy Thiết Kế
   const approachImages = products.length >= 4 
-    ? products.slice(0, 4).map(p => p.imageUrl || "https://via.placeholder.com/1500x2000")
-    : Array(4).fill("https://via.placeholder.com/1500x2000");
+    ? products.slice(0, 4).map(p => getSafeProductImage(p.imageUrl))
+    : Array(4).fill(getSafeProductImage());
   
   const [currentIndex, setCurrentIndex] = useState(0);
   const maxIndex = Math.max(0, carouselItems.length - 2);
@@ -82,7 +84,7 @@ const Home = () => {
                 onClick={() => item.id !== 0 && navigate(`/products/${item.id}`)}
                 className={`min-w-[49%] aspect-1500/2000 overflow-hidden rounded-sm shadow-sm group relative bg-white ${item.id !== 0 ? 'cursor-pointer' : ''}`}
               >
-                <img src={item.imgUrl} alt="Model" className="w-full h-full object-cover grayscale-[0.3] group-hover:grayscale-0" />
+                <img src={item.imgUrl} onError={handleProductImageError} alt="Model" className="w-full h-full object-cover grayscale-[0.3] group-hover:grayscale-0" />
               </div>
             ))}
           </div>
@@ -135,22 +137,22 @@ const Home = () => {
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-8 items-center">
           <div className="col-span-1 mt-0 lg:mt-20">
             <div className="aspect-1500/2000 overflow-hidden rounded-sm shadow-sm">
-              <img src={approachImages[0]} alt="Design 1" className="w-full h-full object-cover grayscale-[0.2] hover:grayscale-0" />
+              <img src={approachImages[0]} onError={handleProductImageError} alt="Design 1" className="w-full h-full object-cover grayscale-[0.2] hover:grayscale-0" />
             </div>
           </div>
           <div className="col-span-1 mb-0 lg:mb-20">
             <div className="aspect-1500/2000 overflow-hidden rounded-sm shadow-sm">
-              <img src={approachImages[1]} alt="Design 2" className="w-full h-full object-cover grayscale-[0.2] hover:grayscale-0" />
+              <img src={approachImages[1]} onError={handleProductImageError} alt="Design 2" className="w-full h-full object-cover grayscale-[0.2] hover:grayscale-0" />
             </div>
           </div>
           <div className="col-span-1 mt-0 lg:mt-10">
             <div className="aspect-1500/2000 overflow-hidden rounded-sm shadow-sm">
-              <img src={approachImages[2]} alt="Design 3" className="w-full h-full object-cover grayscale-[0.2] hover:grayscale-0" />
+              <img src={approachImages[2]} onError={handleProductImageError} alt="Design 3" className="w-full h-full object-cover grayscale-[0.2] hover:grayscale-0" />
             </div>
           </div>
           <div className="col-span-1 mt-0 lg:-mt-10">
             <div className="aspect-1500/2000 overflow-hidden rounded-sm shadow-sm">
-              <img src={approachImages[3]} alt="Design 4" className="w-full h-full object-cover grayscale-[0.2] hover:grayscale-0" />
+              <img src={approachImages[3]} onError={handleProductImageError} alt="Design 4" className="w-full h-full object-cover grayscale-[0.2] hover:grayscale-0" />
             </div>
           </div>
         </div>
@@ -206,7 +208,7 @@ const Home = () => {
                 code={promo.code}
                 title={promo.title ?? promo.code}
                 description={promo.description}
-                discountText={promo.discountText ?? `${promo.discountPercent ?? 0}%`}
+                discountText={formatPromotionDiscount(promo)}
               />
             ))
           )}

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800" viewBox="0 0 600 800" fill="none">
+  <rect width="600" height="800" fill="#F3F4F6"/>
+  <rect x="32" y="32" width="536" height="736" rx="8" stroke="#E5E7EB" stroke-width="2" stroke-dasharray="8 8"/>
+  <g transform="translate(220 310)" stroke="#9CA3AF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M80 18 L52 38 L24 26 L8 58 L32 72 L32 138 L128 138 L128 72 L152 58 L136 26 L108 38 Z" fill="#E5E7EB"/>
+    <path d="M56 26 C64 42 96 42 104 26"/>
+  </g>
+  <text x="300" y="492" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="700" letter-spacing="6" fill="#6B7280">H&amp;Q STORE</text>
+  <text x="300" y="524" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="600" letter-spacing="2" fill="#9CA3AF">SẢN PHẨM ĐANG CẬP NHẬT ẢNH</text>
+</svg>

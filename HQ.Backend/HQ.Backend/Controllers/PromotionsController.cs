@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.Globalization;
 
 namespace HQ.Backend.Controllers
 {
@@ -18,35 +19,43 @@ namespace HQ.Backend.Controllers
             _context = context;
         }
 
-        // [HttpGet]
-        // public async Task<IActionResult> GetPromotions()
-        // {
-        //     var promotions = await _context.Promotions
-        //         .Where(p => p.Status == 1 && p.EndDate >= DateTime.Now) // Dùng Status thay cho Active
-        //         .Select(p => new {
-        //             p.Id,
-        //             p.Code,
-        //             p.Description,
-        //             p.DiscountValue,
-        //             p.DiscountType,
-        //             DiscountText = p.DiscountType == "Percentage" ? p.DiscountValue + "%" : p.DiscountValue + "đ",
-        //             StartDate = p.StartDate.ToString("dd/MM/yyyy"),
-        //             EndDate = p.EndDate.ToString("dd/MM/yyyy")
-        //         })
-        //         .OrderByDescending(p => p.Id)
-        //         .ToListAsync();
-
-        //     return Ok(promotions);
-        // }
         [HttpGet]
-        public async Task<IActionResult> GetPromotions()
+        public async Task<IActionResult> GetPromotions([FromQuery] bool activeOnly = false)
         {
-            // Bỏ filter Status == 1 và EndDate để Admin thấy được tất cả mã đã hết hạn hoặc bị dừng
-            var promotions = await _context.Promotions
+            var now = DateTime.Now;
+            var query = _context.Promotions.AsQueryable();
+
+            if (activeOnly)
+            {
+                query = query.Where(p => p.Status == 1 && p.StartDate <= now && p.EndDate >= now);
+            }
+
+            var promotions = await query
                 .OrderByDescending(p => p.Id)
                 .ToListAsync();
 
-            return Ok(promotions);
+            if (!activeOnly)
+            {
+                return Ok(promotions);
+            }
+
+            var viCulture = CultureInfo.GetCultureInfo("vi-VN");
+            var activePromotions = promotions.Select(p => new
+            {
+                p.Id,
+                p.Code,
+                p.Description,
+                p.DiscountValue,
+                p.DiscountType,
+                DiscountText = string.Equals(p.DiscountType, "Percentage", StringComparison.OrdinalIgnoreCase)
+                    ? $"{p.DiscountValue:0.##}%"
+                    : $"{p.DiscountValue.ToString("N0", viCulture)}đ",
+                StartDate = p.StartDate.ToString("dd/MM/yyyy"),
+                EndDate = p.EndDate.ToString("dd/MM/yyyy"),
+                p.Status
+            });
+
+            return Ok(activePromotions);
         }
 
         [HttpGet("validate/{code}")]

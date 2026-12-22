@@ -4,6 +4,7 @@ import axios from "axios";
 import { API_BASE, cartApi, promotionsApi } from "../services/api";
 import type { PromotionItem, PromotionValidationResult } from "../services/api";
 import { PromoSelectionModal } from "../components/PromoSelectionModal";
+import { getSafeProductImage, handleProductImageError } from "../utils/imageFallback";
 
 interface CartItem {
   id: number;
@@ -256,7 +257,8 @@ const CartPage = () => {
                       className="w-4 h-4 cursor-pointer accent-black shrink-0"
                     />
                     <img
-                      src={item.image}
+                      src={getSafeProductImage(item.image)}
+                      onError={handleProductImageError}
                       alt={item.productName}
                       className="w-20 h-24 md:w-24 md:h-28 object-cover rounded-lg border border-gray-100 shrink-0 shadow-xs"
                     />

@@ -1,6 +1,7 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, type ReactNode } from "react";
 import { ChevronDown, Search, Star, X } from "lucide-react";
-import type { Product } from "../services/api";
+import type { Product, Variant } from "../services/api";
+import { resolveSliderMaxPrice, type CustomMaxPriceState } from "../utils/productFilters";
 
 export interface FilterState {
   search: string;
@@ -23,7 +24,7 @@ const SidebarFilters = ({ products, onFilterChange, loading = false }: SidebarFi
   const [searchTerm, setSearchTerm] = useState<string>("");
   const [selectedSizes, setSelectedSizes] = useState<string[]>([]);
   const [selectedColors, setSelectedColors] = useState<string[]>([]);
-  const [priceRange, setPriceRange] = useState<{ min: number; max: number }>({ min: 0, max: 2000000 });
+  const [customMaxPrice, setCustomMaxPrice] = useState<CustomMaxPriceState | null>(null);
   const [selectedStatus, setSelectedStatus] = useState<string[]>([]);
   const [selectedRating, setSelectedRating] = useState<number | null>(null);
 
@@ -51,7 +52,8 @@ const SidebarFilters = ({ products, onFilterChange, loading = false }: SidebarFi
               const vPrice = Number(variant.price) || 0;
               if (vPrice > maxP) maxP = vPrice;
               
-              const vStock = Number(variant.stockQuantity ?? (variant as any).stock_quantity) || 0;
+              const variantWithSnake = variant as Variant & { stock_quantity?: number | string };
+              const vStock = Number(variant.stockQuantity ?? variantWithSnake.stock_quantity) || 0;
               if (vStock > 0) inStock = true;
               if (vStock === 0) outOfStock = true;
         });
@@ -88,24 +90,19 @@ const SidebarFilters = ({ products, onFilterChange, loading = false }: SidebarFi
     return (colorName: string) => colorMap[colorName] || "#CCCCCC"; 
   }, [colorMap]);
 
-  // Cập nhật giá trị maxPrice của thanh trượt tương ứng với dữ liệu sản phẩm thật đổ về
-  useEffect(() => {
-    if (absoluteMaxPrice > 0) {
-      setPriceRange(prev => ({ ...prev, max: Math.min(prev.max, absoluteMaxPrice) || absoluteMaxPrice }));
-    }
-  }, [absoluteMaxPrice]);
+  const effectiveMaxPrice = resolveSliderMaxPrice(absoluteMaxPrice, customMaxPrice);
 
   useEffect(() => {
     onFilterChange({
       search: searchTerm,
       sizes: selectedSizes,
       colors: selectedColors,
-      minPrice: priceRange.min,
-      maxPrice: priceRange.max,
+      minPrice: 0,
+      maxPrice: effectiveMaxPrice,
       status: selectedStatus,
       minRating: selectedRating,
     });
-  }, [searchTerm, selectedSizes, selectedColors, priceRange, selectedStatus, selectedRating, onFilterChange]);
+  }, [searchTerm, selectedSizes, selectedColors, effectiveMaxPrice, selectedStatus, selectedRating, onFilterChange]);
 
   const handleSizeToggle = (size: string) => {
     setSelectedSizes(prev => 
@@ -126,10 +123,10 @@ const SidebarFilters = ({ products, onFilterChange, loading = false }: SidebarFi
   };
 
   const handlePriceChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setPriceRange(prev => ({
-      ...prev,
-      max: Number(e.target.value)
-    }));
+    setCustomMaxPrice({
+      max: Number(e.target.value),
+      forAbsoluteMax: absoluteMaxPrice,
+    });
   };
 
   const handleRatingClick = (rating: number) => {
@@ -141,7 +138,7 @@ const SidebarFilters = ({ products, onFilterChange, loading = false }: SidebarFi
     setSelectedSizes([]);
     setSelectedColors([]);
     setSelectedStatus([]);
-    setPriceRange({ min: 0, max: absoluteMaxPrice });
+    setCustomMaxPrice(null);
     setSelectedRating(null);
   };
 
@@ -292,7 +289,7 @@ const SidebarFilters = ({ products, onFilterChange, loading = false }: SidebarFi
             type="range" 
             min="0" 
             max={absoluteMaxPrice} 
-            value={priceRange.max}
+            value={effectiveMaxPrice}
             onChange={handlePriceChange}
             className="w-full h-1 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-black" 
           />
@@ -301,7 +298,7 @@ const SidebarFilters = ({ products, onFilterChange, loading = false }: SidebarFi
             <span>{absoluteMaxPrice.toLocaleString()}đ</span>
           </div>
           <div className="mt-2.5 text-[10px] font-bold text-gray-500">
-            Giá tối đa: <span className="text-red-500 font-extrabold text-xs">{priceRange.max.toLocaleString()}đ</span>
+            Giá tối đa: <span className="text-red-500 font-extrabold text-xs">{effectiveMaxPrice.toLocaleString()}đ</span>
           </div>
         </div>
       </FilterWrapper>
@@ -343,7 +340,14 @@ const SidebarFilters = ({ products, onFilterChange, loading = false }: SidebarFi
   );
 };
 
-function FilterWrapper({ title, children, isOpen, onToggle }: any) {
+interface FilterWrapperProps {
+  title: string;
+  children: ReactNode;
+  isOpen: boolean;
+  onToggle: () => void;
+}
+
+function FilterWrapper({ title, children, isOpen, onToggle }: FilterWrapperProps) {
   return (
     <div className="border-b border-gray-50 py-2 transition-all">
       <div className="flex justify-between items-center cursor-pointer group py-2" onClick={onToggle}>

@@ -5,6 +5,7 @@ import axios from 'axios';
 import { API_BASE } from '../services/api';
 import type { Order, OrderItemSummary } from '../components/OrderModal';
 import { canCustomerPayOrder, extractApiErrorMessage, getPaymentStatusMeta } from '../utils/paymentStatus';
+import { getSafeProductImage, handleProductImageError } from '../utils/imageFallback';
 
 export default function OrderDetailPage() {
   const { id } = useParams();
@@ -147,7 +148,7 @@ export default function OrderDetailPage() {
                 {items.map((item: OrderItemSummary, idx: number) => (
                   <div key={idx} className="flex gap-4 border-b border-gray-50 pb-4 last:border-0 last:pb-0">
                     <div className="w-20 h-24 md:w-24 md:h-28 bg-gray-50 rounded-lg overflow-hidden shrink-0 border border-gray-100">
-                      <img src={item.image || "https://via.placeholder.com/150"} alt={item.productName} className="w-full h-full object-cover" />
+                      <img src={getSafeProductImage(item.image)} onError={handleProductImageError} alt={item.productName} className="w-full h-full object-cover" />
                     </div>
                     <div className="flex-1 flex flex-col justify-between">
                       <div>

@@ -20,7 +20,7 @@ namespace HQ.Backend.Controllers
 
         private static string GetGeminiUrl(string apiKey) =>
             $"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={Uri.EscapeDataString(apiKey)}";
-        private static string _trainingData = "";
+        private static string _trainingData = LoadTrainingData();
         private static List<string> _conversationHistory = new List<string>();
         private const int MaxHistoryEntries = 10;
 
@@ -28,16 +28,45 @@ namespace HQ.Backend.Controllers
         {
             if (string.IsNullOrEmpty(_trainingData))
             {
-                try
+                _trainingData = LoadTrainingData();
+            }
+        }
+
+        internal static string LoadTrainingData(params string[] candidateRoots)
+        {
+            var roots = candidateRoots != null && candidateRoots.Length > 0
+                ? candidateRoots
+                : new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory() };
+
+            foreach (var root in roots.Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                var candidatePaths = new[]
                 {
-                    var filePath = Path.Combine(Directory.GetCurrentDirectory(), "ChatBot", "data.txt");
-                    if (System.IO.File.Exists(filePath))
+                    Path.Combine(root, "Controllers", "data.txt"),
+                    Path.Combine(root, "ChatBot", "data.txt")
+                };
+
+                foreach (var filePath in candidatePaths)
+                {
+                    try
                     {
-                        _trainingData = System.IO.File.ReadAllText(filePath);
+                        if (System.IO.File.Exists(filePath))
+                        {
+                            var content = System.IO.File.ReadAllText(filePath);
+                            if (!string.IsNullOrWhiteSpace(content))
+                            {
+                                return content;
+                            }
+                        }
+                    }
+                    catch
+                    {
+                        // Thử tiếp đường dẫn dự phòng nếu đọc file lỗi
                     }
                 }
-                catch { }
             }
+
+            return string.Empty;
         }
 
         public class ChatRequest

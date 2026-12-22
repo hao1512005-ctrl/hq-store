@@ -2,6 +2,7 @@ import React, { useRef, useState, useEffect, useMemo } from 'react';
 import gsap from 'gsap';
 import { Heart } from 'lucide-react';
 import { API_BASE, type Product } from '../services/api';
+import { getSafeProductImage, handleProductImageError } from '../utils/imageFallback';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { toast } from 'react-toastify';
@@ -52,7 +53,7 @@ const ProductCard: React.FC<ProductCardProps> = ({
   onAddToCart
 }) => {
   const { name, variants, brandText } = product;
-  const imageSrc = product.imageUrl || (product as any).imageUrl || product.imageSrc;
+  const imageSrc = getSafeProductImage(product.imageUrl || product.imageSrc);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const [selectedColor, setSelectedColor] = useState<string | null>(null);
   const [selectedSize, setSelectedSize] = useState<string | null>(null);
@@ -227,6 +228,7 @@ const ProductCard: React.FC<ProductCardProps> = ({
       <div className="relative aspect-1500/2000 bg-[#F5F5F5] rounded-sm overflow-hidden mb-4 shadow-sm border border-gray-100">
         <img
           src={imageSrc}
+          onError={handleProductImageError}
           alt={name}
           className="w-full h-full object-cover grayscale-[0.1] group-hover:grayscale-0 group-hover:scale-105 transition-all duration-1000 ease-out"
         />

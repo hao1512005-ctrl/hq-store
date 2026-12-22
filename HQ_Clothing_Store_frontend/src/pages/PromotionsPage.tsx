@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { ArrowLeft, Tag, Calendar, Copy, Check } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { promotionsApi, type PromotionItem } from '../services/api';
+import { formatPromotionDate, formatPromotionDiscount } from '../utils/promotionFormat';
 
 const PromotionsPage = () => {
   const navigate = useNavigate();
@@ -30,17 +31,7 @@ const PromotionsPage = () => {
     setTimeout(() => setCopiedCode(null), 2000);
   };
 
-  const getDiscountDisplay = (promo: PromotionItem) => {
-    if (promo.discountText) return promo.discountText;
-    
-    // Nếu là số tiền lớn (>= 1000) thì không thêm %
-    if (promo.discountValue >= 1000) {
-      return promo.discountValue;
-    }
-    
-    // Nếu nhỏ hơn 100 thì là phần trăm, thêm %
-    return `${promo.discountValue}%`;
-  };
+  const getDiscountDisplay = (promo: PromotionItem) => formatPromotionDiscount(promo);
 
   return (
     <div className="bg-[#F5F5F5] min-h-screen pb-20">
@@ -95,7 +86,7 @@ const PromotionsPage = () => {
                    
                    <div className="flex items-center gap-2 text-xs text-gray-500 mb-6 mt-auto pt-4">
                      <Calendar size={14} className="text-gray-400" />
-                     <span>HSD: {promo.endDate}</span>
+                     <span>HSD: {formatPromotionDate(promo.endDate)}</span>
                    </div>
 
                    <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-gray-100 border-dashed">

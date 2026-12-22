@@ -294,7 +294,9 @@ export const servicesApi = {
 
 export const promotionsApi = {
   getAll: async (): Promise<PromotionItem[]> => {
-    const response = await axios.get(`${API_BASE}/Promotions`);
+    const response = await axios.get(`${API_BASE}/Promotions`, {
+      params: { activeOnly: true },
+    });
     return response.data;
   },
 

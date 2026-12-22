@@ -72,20 +72,31 @@ export const useAuth = () => {
 };
 
 export const useProducts = (categoryId?: number) => {
-  const [products, setProducts] = useState<Product[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
+  const requestKey = categoryId ?? "all";
+  const [state, setState] = useState<{
+    key: number | "all" | null;
+    products: Product[];
+    error: string | null;
+  }>({
+    key: null,
+    products: [],
+    error: null,
+  });
+
+  const loading = state.key !== requestKey;
 
   const fetchProducts = useCallback(async (targetCategoryId?: number) => {
-    setLoading(true);
-    setError(null);
+    const targetKey = targetCategoryId ?? "all";
+    setState((prev) => ({ ...prev, key: null, error: null }));
     try {
       const data = await productApi.getAll(targetCategoryId);
-      setProducts(data);
+      setState({ key: targetKey, products: data, error: null });
     } catch (err: unknown) {
-      setError(getErrorMessage(err, "Không thể tải danh sách sản phẩm"));
-    } finally {
-      setLoading(false);
+      setState({
+        key: targetKey,
+        products: [],
+        error: getErrorMessage(err, "Không thể tải danh sách sản phẩm"),
+      });
     }
   }, []);
 
@@ -95,27 +106,31 @@ export const useProducts = (categoryId?: number) => {
       .getAll(categoryId)
       .then((data) => {
         if (!cancelled) {
-          setProducts(data);
-          setError(null);
+          setState({ key: requestKey, products: data, error: null });
         }
       })
       .catch((err: unknown) => {
         if (!cancelled) {
-          setError(getErrorMessage(err, "Không thể tải danh sách sản phẩm"));
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
+          setState((prev) => ({
+            ...prev,
+            key: requestKey,
+            products: [],
+            error: getErrorMessage(err, "Không thể tải danh sách sản phẩm"),
+          }));
         }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [categoryId]);
+  }, [categoryId, requestKey]);
 
-  return { products, loading, error, refetch: fetchProducts };
+  return {
+    products: loading ? [] : state.products,
+    loading,
+    error: state.error,
+    refetch: fetchProducts,
+  };
 };
 
 export const useCart = () => {

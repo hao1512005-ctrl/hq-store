@@ -6,6 +6,7 @@ import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import axios from "axios";
 import { API_BASE } from '../services/api';
+import { getSafeProductImage, handleProductImageError } from "../utils/imageFallback";
 
 type WishlistItem = {
   id: number;
@@ -87,7 +88,7 @@ const WishlistPage = () => {
             color: variant.color,
             size: variant.size,
             price: variant.price,
-            image: product.imageUrl || "https://via.placeholder.com/250",
+            image: getSafeProductImage(product.imageUrl),
             description: product.description || "Không có mô tả",
           });
         }
@@ -188,6 +189,7 @@ const WishlistPage = () => {
               >
                 <img
                   src={item.image}
+                  onError={handleProductImageError}
                   alt={item.name}
                   className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
                 />
