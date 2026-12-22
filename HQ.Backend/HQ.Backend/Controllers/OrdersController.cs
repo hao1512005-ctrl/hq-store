@@ -191,7 +191,8 @@ namespace HQ.Backend.Controllers
                         : Math.Min(promotion.DiscountValue, subtotal);
                 }
 
-                decimal finalTotal = Math.Max(0m, subtotal - discountAmount);
+                decimal shippingFee = ShippingPolicyHelper.CalculateShippingFee(subtotal);
+                decimal finalTotal = Math.Max(0m, subtotal - discountAmount) + shippingFee;
                 string paymentMethod = NormalizePaymentMethod(request.PaymentMethod);
                 string orderCode = "HQ" + DateTime.Now.ToString("yyMMddHHmm") + new Random().Next(100, 999);
 
@@ -231,6 +232,9 @@ namespace HQ.Backend.Controllers
                 {
                     id = order.Id,
                     orderCode = order.OrderCode,
+                    subtotal = subtotal,
+                    discountAmount = discountAmount,
+                    shippingFee = shippingFee,
                     totalAmount = order.TotalAmount,
                     paymentMethod = order.PaymentMethod
                 });

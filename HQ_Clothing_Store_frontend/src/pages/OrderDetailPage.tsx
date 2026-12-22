@@ -29,6 +29,7 @@ import {
   getSafeProductImage,
   handleProductImageError,
 } from "../utils/imageFallback";
+import { calculateShippingFee } from "../utils/shipping";
 
 function formatDetailDateTime(dateString: string): string {
   const date = new Date(dateString);
@@ -246,10 +247,16 @@ export default function OrderDetailPage() {
     (sum, item) => sum + Number(item.quantity ?? 1),
     0
   );
-  const discountDiff =
-    itemsSubtotal > order.totalAmount ? itemsSubtotal - order.totalAmount : 0;
   const subtotalDisplay =
     itemsSubtotal > 0 ? itemsSubtotal : Number(order.totalAmount);
+  const shippingFee =
+    Number(order.totalAmount) === itemsSubtotal && itemsSubtotal < 500_000
+      ? 0
+      : calculateShippingFee(itemsSubtotal);
+  const discountDiff = Math.max(
+    0,
+    (itemsSubtotal > 0 ? itemsSubtotal + shippingFee : 0) - Number(order.totalAmount)
+  );
 
   // Compute current active progress index for the 5-step tracker
   const isWaitingForPayment = showPayButton;
@@ -493,7 +500,9 @@ export default function OrderDetailPage() {
                       Phương thức
                     </p>
                     <p className="mt-0.5 text-sm font-semibold text-neutral-950">
-                      Giao hàng tiêu chuẩn (Miễn phí)
+                      {shippingFee === 0
+                        ? "Giao hàng tiêu chuẩn (Miễn phí)"
+                        : "Giao hàng tiêu chuẩn (Đồng giá 30.000đ)"}
                     </p>
                   </div>
                 </div>
@@ -577,8 +586,14 @@ export default function OrderDetailPage() {
 
                 <div className="flex items-center justify-between">
                   <span>Phí vận chuyển</span>
-                  <span className="font-semibold text-neutral-950">
-                    Miễn phí (0đ)
+                  <span
+                    className={`font-semibold ${
+                      shippingFee === 0 ? "text-emerald-700" : "text-neutral-950"
+                    }`}
+                  >
+                    {shippingFee === 0
+                      ? "Miễn phí (0đ)"
+                      : `${shippingFee.toLocaleString("vi-VN")}đ`}
                   </span>
                 </div>
               </div>

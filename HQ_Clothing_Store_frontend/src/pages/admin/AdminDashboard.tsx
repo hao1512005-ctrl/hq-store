@@ -1,389 +1,836 @@
-import React from 'react';
-import { useNavigate } from 'react-router-dom';
-import { toast } from 'react-toastify';
-import { FiMenu, FiX, FiUsers, FiBox, FiTag, FiBarChart, FiFileText, FiShoppingCart, FiSearch, FiTrendingUp } from 'react-icons/fi';
-import axios from 'axios';
-import AdminSidebar from '../../components/AdminSidebar';
-import { API_BASE } from '../../services/api';
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { toast } from "react-toastify";
+import axios from "axios";
+import {
+  ArrowRight,
+  BarChart3,
+  Bell,
+  Building2,
+  FileText,
+  Menu,
+  Package,
+  Search,
+  Shirt,
+  ShoppingBag,
+  Tag,
+  TrendingUp,
+  Users,
+} from "lucide-react";
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import AdminSidebar from "../../components/AdminSidebar";
+import { API_BASE } from "../../services/api";
+
+interface AdminOrderRecord {
+  id: number;
+  orderCode: string;
+  fullName: string;
+  totalAmount: number;
+  status: string;
+  paymentStatus?: string;
+  orderDate?: string;
+  paymentDate?: string | null;
+}
+
+interface AdminVariantRecord {
+  stockQuantity?: number;
+}
+
+interface AdminProductRecord {
+  id: number;
+  variants?: AdminVariantRecord[];
+}
+
+interface AdminUserRecord {
+  id: number;
+  createdAt?: string;
+}
+
+interface RevenueTrendPoint {
+  label: string;
+  fullDate: string;
+  revenue: number;
+}
+
+interface QuickShortcut {
+  title: string;
+  path: string;
+  badge: number;
+  hideZero?: boolean;
+  icon: React.ComponentType<{ className?: string }>;
+  iconBoxClass: string;
+  badgeClass: string;
+}
+
+function formatCompactMoney(amount: number): string {
+  if (amount >= 1_000_000) {
+    return `${(amount / 1_000_000).toFixed(1)}M`;
+  }
+  return `${(amount / 1_000).toFixed(1)}K`;
+}
+
+function formatAxisMoney(amount: number): string {
+  if (amount >= 1_000_000) {
+    return `${(amount / 1_000_000).toFixed(1)}M`;
+  }
+  if (amount === 0) return "0K";
+  return `${Math.round(amount / 1_000)}K`;
+}
+
+function formatCompactCount(count: number): string {
+  if (count >= 1_000) {
+    return `${(count / 1_000).toFixed(1)}K`;
+  }
+  return String(count);
+}
+
+function formatShortDayMonth(date: Date): string {
+  const day = String(date.getDate()).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  return `${day}/${month}`;
+}
+
+function getDateKey(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function isOrderRevenueCounted(order: AdminOrderRecord): boolean {
+  const status = (order.status || "").toLowerCase();
+  const paymentStatus = (order.paymentStatus || "").toLowerCase();
+  return (
+    status === "paid" ||
+    status === "completed" ||
+    status === "success" ||
+    paymentStatus === "paid" ||
+    Boolean(order.paymentDate)
+  );
+}
+
+function getOrderStatusBadge(status: string): { label: string; className: string } {
+  const normalized = (status || "").toLowerCase();
+  if (normalized === "pending") {
+    return {
+      label: "Chờ xử lý",
+      className: "border border-amber-200/80 bg-amber-50 text-amber-700",
+    };
+  }
+  if (normalized === "shipping") {
+    return {
+      label: "Đang giao",
+      className: "border border-sky-200/80 bg-sky-50 text-sky-700",
+    };
+  }
+  if (normalized === "success" || normalized === "completed") {
+    return {
+      label: "Hoàn thành",
+      className: "border border-emerald-200/80 bg-emerald-50 text-emerald-700",
+    };
+  }
+  return {
+    label: "Đã hủy",
+    className: "border border-red-200/80 bg-red-50 text-red-700",
+  };
+}
+
+function getAdminInitial(): string {
+  try {
+    const raw = sessionStorage.getItem("auth");
+    if (!raw) return "A";
+    const parsed = JSON.parse(raw) as {
+      user?: { full_name?: string; fullName?: string; email?: string };
+    };
+    const name =
+      parsed.user?.full_name ||
+      parsed.user?.fullName ||
+      parsed.user?.email ||
+      "Admin";
+    return name.trim().charAt(0).toUpperCase() || "A";
+  } catch {
+    return "A";
+  }
+}
 
 const AdminDashboard = () => {
   const navigate = useNavigate();
-  const [sidebarOpen, setSidebarOpen] = React.useState(true);
-  const [searchTerm, setSearchTerm] = React.useState('');
-  const [menuCardsData, setMenuCardsData] = React.useState<any[]>([]);
-  const [stats, setStats] = React.useState([
-    { label: 'Doanh thu hôm nay', value: '0', unit: 'VND', icon: FiTrendingUp, color: 'blue' },
-    { label: 'Đơn hàng chưa xử lý', value: '0', unit: 'Đơn', icon: FiBox, color: 'orange' },
-    { label: 'Khách hàng mới', value: '0', unit: 'Người', icon: FiUsers, color: 'green' },
-    { label: 'Sản phẩm tồn kho', value: '0', unit: 'Sản phẩm', icon: FiBarChart, color: 'purple' }
-  ]);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [searchTerm, setSearchTerm] = useState("");
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const getMenuCards = (badges: any) => [
-    {
-      title: 'Khách hàng',
-      description: 'Xem và chỉnh sửa thông tin khách hàng, thêm khách hàng mới',
-      icon: FiUsers,
-      path: '/customers',
-      color: 'blue',
-      bgColor: 'bg-blue-50',
-      textColor: 'text-blue-600',
-      borderColor: 'border-blue-200',
-      hoverBg: 'group-hover:bg-blue-600',
-      badge: badges.customers || 0
-    },
-    {
-      title: 'Nhà cung cấp',
-      description: 'Quản lý danh sách nhà cung cấp và các chi tiết liên hệ',
-      icon: FiBox,
-      path: '/suppliers',
-      color: 'green',
-      bgColor: 'bg-green-50',
-      textColor: 'text-green-600',
-      borderColor: 'border-green-200',
-      hoverBg: 'group-hover:bg-green-600',
-      badge: badges.suppliers || 0
-    },
-    {
-      title: 'Khuyến mại',
-      description: 'Tạo và quản lý các chương trình khuyến mại, mã giảm giá',
-      icon: FiTag,
-      path: '/admin/promotions',
-      color: 'orange',
-      bgColor: 'bg-orange-50',
-      textColor: 'text-orange-600',
-      borderColor: 'border-orange-200',
-      hoverBg: 'group-hover:bg-orange-600',
-      badge: badges.promotions || 0
-    },
-    {
-      title: 'Kho',
-      description: 'Theo dõi số lượng hàng tồn kho, nhập xuất hàng',
-      icon: FiBox,
-      path: '/admin/inventory',
-      color: 'purple',
-      bgColor: 'bg-purple-50',
-      textColor: 'text-purple-600',
-      borderColor: 'border-purple-200',
-      hoverBg: 'group-hover:bg-purple-600',
-      badge: badges.lowStock || 0
-    },
-    {
-      title: 'Sản phẩm',
-      description: 'Thêm, chỉnh sửa và quản lý các sản phẩm bán hàng',
-      icon: FiBox,
-      path: '/admin/products',
-      color: 'pink',
-      bgColor: 'bg-pink-50',
-      textColor: 'text-pink-600',
-      borderColor: 'border-pink-200',
-      hoverBg: 'group-hover:bg-pink-600',
-      badge: badges.products || 0
-    },
-    {
-      title: 'Báo cáo thống kê',
-      description: 'Xem báo cáo doanh thu, thống kê bán hàng chi tiết',
-      icon: FiBarChart,
-      path: '/reports',
-      color: 'amber',
-      bgColor: 'bg-amber-50',
-      textColor: 'text-amber-600',
-      borderColor: 'border-amber-200',
-      hoverBg: 'group-hover:bg-amber-600',
-      badge: badges.reports || 0
-    },
-    {
-      title: 'Tin tức',
-      description: 'Viết và quản lý các bài tin tức, thông báo khuyến mãi',
-      icon: FiFileText,
-      path: '/admin/news',
-      color: 'red',
-      bgColor: 'bg-red-50',
-      textColor: 'text-red-600',
-      borderColor: 'border-red-200',
-      hoverBg: 'group-hover:bg-red-600',
-      badge: badges.news || 0
-    },
-    {
-      title: 'Đơn hàng',
-      description: 'Xem và xử lý các đơn hàng từ khách hàng',
-      icon: FiShoppingCart,
-      path: '/orders',
-      color: 'teal',
-      bgColor: 'bg-teal-50',
-      textColor: 'text-teal-600',
-      borderColor: 'border-teal-200',
-      hoverBg: 'group-hover:bg-teal-600',
-      badge: badges.orders || 0
+  const [orders, setOrders] = useState<AdminOrderRecord[]>([]);
+  const [products, setProducts] = useState<AdminProductRecord[]>([]);
+  const [users, setUsers] = useState<AdminUserRecord[]>([]);
+  const [suppliersCount, setSuppliersCount] = useState(0);
+  const [promotionsCount, setPromotionsCount] = useState(0);
+  const [newsCount, setNewsCount] = useState(0);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const authRaw = sessionStorage.getItem("auth");
+    if (!authRaw) {
+      toast.error("Vui lòng đăng nhập trước!");
+      navigate("/auth");
+      return;
     }
-  ];
 
-  const menuCards = getMenuCards({
-    customers: 0,
-    suppliers: 0,
-    promotions: 0,
-    lowStock: 0,
-    products: 0,
-    reports: 0,
-    news: 0,
-    orders: 0
-  });
-
-  const filteredMenuCards = (menuCardsData.length > 0 ? menuCardsData : menuCards).filter(card =>
-    card.title.toLowerCase().includes(searchTerm.toLowerCase())
-  );
-
-  // Fetch stats data
-  const fetchStats = React.useCallback(async () => {
+    let role = "";
     try {
-      // Get all orders
-      const ordersRes = await axios.get(`${API_BASE}/orders/admin/all`);
-      const orders = ordersRes.data || [];
-      console.log('All orders:', orders);
-
-      // Get all products
-      const productsRes = await axios.get(`${API_BASE}/products/admin/all`);
-      const products = productsRes.data || [];
-
-      // Get all users
-      const usersRes = await axios.get(`${API_BASE}/users`);
-      const users = usersRes.data || [];
-
-      // Calculate stats
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-
-      // Revenue today - sum of PAID orders from TODAY ONLY
-      const todayRevenue = orders.reduce((sum: number, order: any) => {
-        const isPaid = order.status === 'Paid' || order.status === 'Completed' || order.status === 'Success' || order.paymentDate;
-        if (!isPaid) return sum;
-        
-        if (!order.orderDate) return sum;
-        const orderDate = new Date(order.orderDate);
-        if (isNaN(orderDate.getTime())) return sum;
-        orderDate.setHours(0, 0, 0, 0);
-        
-        return orderDate.getTime() === today.getTime() ? sum + (order.totalAmount || 0) : sum;
-      }, 0);
-
-      // Pending orders
-      const pendingOrders = orders.filter((order: any) => order.status === 'Pending').length;
-      console.log('Pending orders:', pendingOrders);
-
-      // New customers (all users for now, can be changed to users created today)
-      const totalCustomers = users.length;
-      console.log('Total customers:', totalCustomers);
-
-      // Stock products (sum of all variant quantities)
-      const totalStock = products.reduce((sum: number, product: any) => {
-        if (product.variants && Array.isArray(product.variants)) {
-          return sum + product.variants.reduce((varSum: number, variant: any) => {
-            return varSum + (variant.stockQuantity || 0);
-          }, 0);
-        }
-        return sum;
-      }, 0);
-      console.log('Total stock:', totalStock);
-
-      // Format revenue
-      const revenueDisplay = todayRevenue >= 1000000
-        ? (todayRevenue / 1000000).toFixed(1) + 'M'
-        : (todayRevenue / 1000).toFixed(1) + 'K';
-
-      // Format stock
-      const stockDisplay = totalStock >= 1000
-        ? (totalStock / 1000).toFixed(1) + 'K'
-        : totalStock.toString();
-
-      setStats([
-        { label: 'Doanh thu hôm nay', value: revenueDisplay, unit: 'VND', icon: FiTrendingUp, color: 'blue' },
-        { label: 'Đơn hàng chưa xử lý', value: pendingOrders.toString(), unit: 'Đơn', icon: FiBox, color: 'orange' },
-        { label: 'Khách hàng mới', value: totalCustomers.toString(), unit: 'Người', icon: FiUsers, color: 'green' },
-        { label: 'Sản phẩm tồn kho', value: stockDisplay, unit: 'Sản phẩm', icon: FiBarChart, color: 'purple' }
-      ]);
-    } catch (error) {
-      console.error('Error fetching stats:', error);
+      const parsed = JSON.parse(authRaw) as { user?: { role?: string } };
+      role = parsed?.user?.role?.toLowerCase() || "";
+    } catch {
+      role = "";
     }
-  }, []);
 
-  // Fetch badge counts
-  const fetchBadges = React.useCallback(async () => {
-    try {
-      const [usersRes, suppliersRes, promotionsRes, productsRes, newsRes, ordersRes] = await Promise.all([
-        axios.get(`${API_BASE}/users`).catch(() => ({ data: [] })),
-        axios.get(`${API_BASE}/suppliers`).catch(() => ({ data: [] })),
-        axios.get(`${API_BASE}/promotions`).catch(() => ({ data: [] })),
-        axios.get(`${API_BASE}/products/admin/all`).catch(() => ({ data: [] })),
-        axios.get(`${API_BASE}/news/admin/all`).catch(() => ({ data: [] })),
-        axios.get(`${API_BASE}/orders/admin/all`).catch(() => ({ data: [] }))
-      ]);
+    if (role !== "admin") {
+      toast.error("Bạn không có quyền truy cập trang này!");
+      navigate("/home");
+      return;
+    }
 
-      const users = usersRes.data || [];
-      const suppliers = suppliersRes.data || [];
-      const promotions = promotionsRes.data || [];
-      const products = productsRes.data || [];
-      const news = newsRes.data || [];
-      const orders = ordersRes.data || [];
-
-      // Calculate low stock (variants with stock <= 5)
-      let lowStock = 0;
-      products.forEach((p: any) => {
-        if (p.variants && Array.isArray(p.variants)) {
-          lowStock += p.variants.filter((v: any) => (v.stockQuantity || 0) <= 5).length;
+    let cancelled = false;
+    Promise.all([
+      axios.get<AdminOrderRecord[]>(`${API_BASE}/orders/admin/all`).catch(() => ({ data: [] })),
+      axios.get<AdminProductRecord[]>(`${API_BASE}/products/admin/all`).catch(() => ({ data: [] })),
+      axios.get<AdminUserRecord[]>(`${API_BASE}/users`).catch(() => ({ data: [] })),
+      axios.get<unknown[]>(`${API_BASE}/suppliers`).catch(() => ({ data: [] })),
+      axios.get<unknown[]>(`${API_BASE}/promotions`).catch(() => ({ data: [] })),
+      axios.get<unknown[]>(`${API_BASE}/news/admin/all`).catch(() => ({ data: [] })),
+    ])
+      .then(([ordersRes, productsRes, usersRes, suppliersRes, promotionsRes, newsRes]) => {
+        if (cancelled) return;
+        setOrders(Array.isArray(ordersRes.data) ? ordersRes.data : []);
+        setProducts(Array.isArray(productsRes.data) ? productsRes.data : []);
+        setUsers(Array.isArray(usersRes.data) ? usersRes.data : []);
+        setSuppliersCount(Array.isArray(suppliersRes.data) ? suppliersRes.data.length : 0);
+        setPromotionsCount(Array.isArray(promotionsRes.data) ? promotionsRes.data.length : 0);
+        setNewsCount(Array.isArray(newsRes.data) ? newsRes.data.length : 0);
+      })
+      .catch((error) => {
+        console.error("Error loading admin dashboard:", error);
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
         }
       });
 
-      // Calculate reports (orders from today)
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      let reports = orders.filter((o: any) => {
-        if (!o.orderDate) return false;
-        const orderDate = new Date(o.orderDate);
-        if (isNaN(orderDate.getTime())) return false;
-        orderDate.setHours(0, 0, 0, 0);
-        return orderDate.getTime() === today.getTime();
-      }).length;
+    return () => {
+      cancelled = true;
+    };
+  }, [navigate]);
 
-      const badgeData = {
-        customers: users.length,
-        suppliers: suppliers.length,
-        promotions: promotions.length,
-        lowStock: lowStock,
-        products: products.length,
-        reports: reports,
-        news: news.length,
-        orders: orders.length
-      };
-
-      setMenuCardsData(getMenuCards(badgeData));
-    } catch (error) {
-      console.error('Error fetching badges:', error);
-    }
+  useEffect(() => {
+    const handleShortcut = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", handleShortcut);
+    return () => window.removeEventListener("keydown", handleShortcut);
   }, []);
 
-  React.useEffect(() => {
-    const auth = sessionStorage.getItem("auth");
-    if (auth) {
-      const user = JSON.parse(auth).user;
-      console.log("Admin page - User role:", user?.role);
-      if (user?.role?.toLowerCase() !== 'admin') {
-        toast.error("Bạn không có quyền truy cập trang này!");
-        navigate("/home");
-      } else {
-        fetchStats();
-        fetchBadges();
+  const metrics = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const todayKey = getDateKey(today);
+
+    const yesterday = new Date(today);
+    yesterday.setDate(yesterday.getDate() - 1);
+    const yesterdayKey = getDateKey(yesterday);
+
+    let todayRevenue = 0;
+    let yesterdayRevenue = 0;
+    let todayOrdersCount = 0;
+    let pendingOrdersCount = 0;
+
+    const revenueByDay = new Map<string, number>();
+
+    for (const order of orders) {
+      if ((order.status || "").toLowerCase() === "pending") {
+        pendingOrdersCount += 1;
       }
-    } else {
-      toast.error("Vui lòng đăng nhập trước!");
-      navigate("/auth");
+      if (!order.orderDate) continue;
+      const parsed = new Date(order.orderDate);
+      if (Number.isNaN(parsed.getTime())) continue;
+      const dayKey = getDateKey(parsed);
+
+      if (dayKey === todayKey) {
+        todayOrdersCount += 1;
+      }
+
+      if (isOrderRevenueCounted(order)) {
+        const amount = Number(order.totalAmount || 0);
+        revenueByDay.set(dayKey, (revenueByDay.get(dayKey) || 0) + amount);
+        if (dayKey === todayKey) {
+          todayRevenue += amount;
+        } else if (dayKey === yesterdayKey) {
+          yesterdayRevenue += amount;
+        }
+      }
     }
-  }, [navigate, fetchStats, fetchBadges]);
+
+    let revenueDeltaText = "0%";
+    if (yesterdayRevenue > 0) {
+      const pct = Math.round(((todayRevenue - yesterdayRevenue) / yesterdayRevenue) * 100);
+      revenueDeltaText = `${pct >= 0 ? "+" : ""}${pct}%`;
+    } else if (todayRevenue > 0) {
+      revenueDeltaText = "+100%";
+    }
+
+    const totalStock = products.reduce((sum, product) => {
+      const variants = Array.isArray(product.variants) ? product.variants : [];
+      return (
+        sum +
+        variants.reduce(
+          (varSum, variant) => varSum + Number(variant.stockQuantity || 0),
+          0
+        )
+      );
+    }, 0);
+
+    const lowStockVariants = products.reduce((sum, product) => {
+      const variants = Array.isArray(product.variants) ? product.variants : [];
+      return (
+        sum +
+        variants.filter((variant) => Number(variant.stockQuantity || 0) <= 5).length
+      );
+    }, 0);
+
+    const chartPoints: RevenueTrendPoint[] = [];
+    for (let offset = 6; offset >= 0; offset -= 1) {
+      const d = new Date(today);
+      d.setDate(today.getDate() - offset);
+      const key = getDateKey(d);
+      chartPoints.push({
+        label: formatShortDayMonth(d),
+        fullDate: key,
+        revenue: revenueByDay.get(key) || 0,
+      });
+    }
+
+    const startRange = chartPoints[0]?.label || "";
+    const endRange = chartPoints[chartPoints.length - 1]?.label || "";
+    const latestDayRevenue = chartPoints[chartPoints.length - 1]?.revenue || 0;
+    const peakRevenue = Math.max(
+      latestDayRevenue,
+      ...chartPoints.map((pt) => pt.revenue)
+    );
+
+    const totalCustomers = users.length;
+    const recentUsersCutoff = new Date(today);
+    recentUsersCutoff.setDate(today.getDate() - 7);
+    const recentUsersCount = users.filter((u) => {
+      if (!u.createdAt) return false;
+      const d = new Date(u.createdAt);
+      return !Number.isNaN(d.getTime()) && d >= recentUsersCutoff;
+    }).length;
+    const customerBadgeText =
+      totalCustomers > 0 && recentUsersCount > 0
+        ? `+${Math.max(1, Math.round((recentUsersCount / totalCustomers) * 100))}%`
+        : `${totalCustomers} TK`;
+
+    return {
+      todayRevenue,
+      revenueDeltaText,
+      pendingOrdersCount,
+      todayOrdersCount,
+      totalCustomers,
+      customerBadgeText,
+      totalStock,
+      lowStockVariants,
+      chartPoints,
+      rangeLabel: `${startRange} - ${endRange}`,
+      highlightRevenue: latestDayRevenue > 0 ? latestDayRevenue : peakRevenue,
+    };
+  }, [orders, products, users]);
+
+  const latestOrders = useMemo(() => {
+    const query = searchTerm.trim().toLowerCase();
+    const sorted = [...orders].sort((a, b) => {
+      const tA = a.orderDate ? new Date(a.orderDate).getTime() : 0;
+      const tB = b.orderDate ? new Date(b.orderDate).getTime() : 0;
+      return tB - tA;
+    });
+    const filtered = query
+      ? sorted.filter(
+          (o) =>
+            (o.orderCode || "").toLowerCase().includes(query) ||
+            (o.fullName || "").toLowerCase().includes(query)
+        )
+      : sorted;
+    return filtered.slice(0, 4);
+  }, [orders, searchTerm]);
+
+  const quickShortcuts = useMemo<QuickShortcut[]>(() => {
+    const all: QuickShortcut[] = [
+      {
+        title: "Sản phẩm",
+        path: "/admin/products",
+        badge: products.length,
+        icon: Shirt,
+        iconBoxClass: "bg-indigo-50 text-indigo-600",
+        badgeClass: "bg-indigo-50 text-indigo-700",
+      },
+      {
+        title: "Đơn hàng",
+        path: "/orders",
+        badge: orders.length,
+        icon: ShoppingBag,
+        iconBoxClass: "bg-amber-50 text-amber-600",
+        badgeClass: "bg-amber-50 text-amber-700",
+      },
+      {
+        title: "Khách hàng",
+        path: "/customers",
+        badge: users.length,
+        icon: Users,
+        iconBoxClass: "bg-emerald-50 text-emerald-600",
+        badgeClass: "bg-emerald-50 text-emerald-700",
+      },
+      {
+        title: "Khuyến mãi",
+        path: "/admin/promotions",
+        badge: promotionsCount,
+        icon: Tag,
+        iconBoxClass: "bg-rose-50 text-rose-600",
+        badgeClass: "bg-rose-50 text-rose-700",
+      },
+      {
+        title: "Kho",
+        path: "/admin/inventory",
+        badge: metrics.lowStockVariants,
+        hideZero: true,
+        icon: Package,
+        iconBoxClass: "bg-violet-50 text-violet-600",
+        badgeClass: "bg-violet-50 text-violet-700",
+      },
+      {
+        title: "Nhà cung cấp",
+        path: "/suppliers",
+        badge: suppliersCount,
+        icon: Building2,
+        iconBoxClass: "bg-teal-50 text-teal-600",
+        badgeClass: "bg-teal-50 text-teal-700",
+      },
+      {
+        title: "Báo cáo thống kê",
+        path: "/reports",
+        badge: metrics.todayOrdersCount || orders.length,
+        icon: BarChart3,
+        iconBoxClass: "bg-purple-50 text-purple-600",
+        badgeClass: "bg-purple-50 text-purple-700",
+      },
+      {
+        title: "Tin tức",
+        path: "/admin/news",
+        badge: newsCount,
+        icon: FileText,
+        iconBoxClass: "bg-red-50 text-red-600",
+        badgeClass: "bg-red-50 text-red-700",
+      },
+    ];
+
+    const query = searchTerm.trim().toLowerCase();
+    return query
+      ? all.filter((item) => item.title.toLowerCase().includes(query))
+      : all;
+  }, [
+    products.length,
+    orders.length,
+    users.length,
+    promotionsCount,
+    metrics.lowStockVariants,
+    metrics.todayOrdersCount,
+    suppliersCount,
+    newsCount,
+    searchTerm,
+  ]);
+
+  const adminInitial = useMemo(() => getAdminInitial(), []);
 
   return (
-    <div className="flex h-screen bg-gray-50 font-sans">
-      {/* Sidebar Component */}
-      <AdminSidebar sidebarOpen={sidebarOpen} setSidebarOpen={setSidebarOpen} />
+    <div className="flex h-screen overflow-hidden bg-[#FAF9F6] font-sans text-[#141414]">
+      <AdminSidebar
+        sidebarOpen={sidebarOpen}
+        setSidebarOpen={setSidebarOpen}
+        pendingOrdersCount={metrics.pendingOrdersCount}
+      />
 
-      {/* Main Content */}
-      <div className="flex-1 flex flex-col overflow-hidden">
-        {/* Header */}
-        <div className="bg-gray-900 shadow-xl px-4 py-4 md:px-8 md:py-6 flex items-center gap-4">
-          <button 
-            onClick={() => setSidebarOpen(!sidebarOpen)}
-            className="p-2 hover:bg-gray-700 text-white rounded-lg transition duration-200"
-          >
-            {sidebarOpen ? <FiX size={24} /> : <FiMenu size={24} />}
-          </button>
-          <h1 className="text-xl md:text-3xl font-bold text-white truncate">HQ Clothing Store - Hệ thống Quản lý</h1>
-        </div>
-
-        {/* Content Area */}
-        <div className="flex-1 overflow-auto p-4 md:p-8">
-          {/* Title & Search */}
-          <div className="mb-6 md:mb-8">
-            <h2 className="text-2xl md:text-4xl font-bold text-gray-900 mb-4 md:mb-6">Bảng điều khiển</h2>
-            
-            {/* Search Bar */}
-            <div className="relative mb-6 md:mb-8">
-              <FiSearch className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 text-xl" />
-              <input
-                type="text"
-                placeholder="Tìm kiếm ..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-12 pr-4 py-3 bg-white border-2 border-gray-300 rounded-lg text-gray-900 placeholder-gray-500 focus:outline-none focus:border-gray-900 transition duration-200"
-              />
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        {/* Top Bar */}
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#EAE8E3] bg-[#FAF9F6] px-5 py-4 lg:px-8">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setSidebarOpen((prev) => !prev)}
+              aria-label="Mở hoặc thu gọn thanh điều hướng"
+              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-[#EAE8E3] bg-white text-neutral-700 transition hover:border-[#141414] hover:text-[#141414]"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+            <div>
+              <h1 className="text-xl font-extrabold uppercase tracking-tight text-[#141414] sm:text-2xl">
+                BẢNG ĐIỀU KHIỂN
+              </h1>
+              <p className="text-xs text-neutral-500">
+                Tổng quan vận hành và chỉ số kinh doanh H&amp;Q Store
+              </p>
             </div>
           </div>
 
-          {/* Stats Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6 mb-8 md:mb-12">
-            {stats.map((stat, index) => {
-              const Icon = stat.icon;
-              const colorMap: any = {
-                blue: 'text-blue-600',
-                orange: 'text-orange-600',
-                green: 'text-green-600',
-                purple: 'text-purple-600'
-              };
-              return (
-                <div
-                  key={index}
-                  className="bg-white rounded-lg shadow-md hover:shadow-xl transition duration-300 p-6 border-l-4 border-gray-300 hover:border-gray-900"
-                >
-                  <div className="flex justify-between items-start mb-4">
-                    <h3 className="text-sm font-semibold text-gray-600">{stat.label}</h3>
-                    <Icon size={32} className={colorMap[stat.color] || 'text-gray-600'} />
-                  </div>
-                  <p className="text-3xl font-bold text-gray-900 mb-1">{stat.value}</p>
-                  <p className="text-gray-500 text-sm font-medium">{stat.unit}</p>
+          {/* Right Quick Actions */}
+          <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2 rounded-full border border-[#EAE8E3] bg-white px-3.5 py-1.5 shadow-2xs focus-within:border-[#141414]">
+              <Search className="h-3.5 w-3.5 text-neutral-400" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Tìm nhanh..."
+                className="w-28 bg-transparent text-xs text-[#141414] outline-none placeholder:text-neutral-400 sm:w-44"
+              />
+              <span className="hidden rounded border border-[#EAE8E3] bg-[#FAF9F6] px-1.5 py-0.5 text-[10px] font-semibold text-neutral-400 sm:inline">
+                ⌘K
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => navigate("/orders")}
+              title="Đơn hàng chờ xử lý"
+              aria-label="Thông báo đơn hàng chờ xử lý"
+              className="relative inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-[#EAE8E3] bg-white text-neutral-700 transition hover:border-[#141414]"
+            >
+              <Bell className="h-4 w-4" />
+              {metrics.pendingOrdersCount > 0 && (
+                <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-amber-500" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigate("/profile")}
+              title="Tài khoản quản trị"
+              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-linear-to-br from-indigo-500 to-violet-600 text-xs font-bold text-white shadow-xs transition hover:opacity-90"
+            >
+              {adminInitial}
+            </button>
+          </div>
+        </header>
+
+        {/* Scrollable Content */}
+        <main className="flex-1 overflow-y-auto px-5 py-6 lg:px-8">
+          <div className="mx-auto max-w-[1400px] space-y-5">
+            {/* Row 1: 4 KPI Stat Cards */}
+            <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              {/* KPI 1: Revenue Today */}
+              <div className="rounded-2xl border border-[#EAE8E3] bg-white p-5 shadow-2xs transition hover:shadow-sm">
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-xs font-semibold text-neutral-600">
+                    Doanh thu hôm nay
+                  </p>
+                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                    <TrendingUp className="h-4 w-4" />
+                  </span>
                 </div>
-              );
-            })}
-          </div>
-
-          {/* Menu Cards Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-            {filteredMenuCards.length > 0 ? (
-              filteredMenuCards.map((card, index) => {
-                const Icon = card.icon;
-                return (
-                  <button
-                    key={index}
-                    onClick={() => navigate(card.path)}
-                    className={`relative bg-white rounded-xl shadow-md hover:shadow-2xl transition-all duration-300 border-2 ${card.borderColor} hover:border-gray-900 text-left group transform hover:scale-105 hover:-translate-y-2`}
-                  >
-                    {/* Badge */}
-                    {card.badge > 0 && (
-                      <div className="absolute -top-3 -right-3 bg-red-500 text-white rounded-full w-8 h-8 flex items-center justify-center text-xs font-bold shadow-lg">
-                        {card.badge}
-                      </div>
-                    )}
-
-                    <div className="p-8 flex flex-col items-center text-center h-full">
-                      {/* Icon Box */}
-                      <div className={`mb-4 p-5 ${card.bgColor} ${card.hoverBg} rounded-xl transition-all duration-300 group-hover:text-white w-full flex justify-center`}>
-                        <Icon className="text-4xl text-gray-400 group-hover:text-white transition duration-300" />
-                      </div>
-
-                      {/* Content */}
-                      <h3 className="text-lg font-bold text-gray-900 mb-3 group-hover:text-black transition duration-300">{card.title}</h3>
-                      <p className="text-sm text-gray-600 leading-relaxed group-hover:text-gray-700 transition duration-300">
-                        {card.description}
-                      </p>
-
-                      {/* Accent Line */}
-                      <div className={`mt-4 w-12 h-1 ${card.textColor} rounded-full transition duration-300 group-hover:w-16`}></div>
-                    </div>
-                  </button>
-                );
-              })
-            ) : (
-              <div className="col-span-full text-center py-12">
-                <p className="text-gray-500 text-lg">Không tìm thấy kết quả cho "{searchTerm}"</p>
+                <div className="mt-4 flex items-baseline justify-between gap-2">
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="text-2xl font-extrabold tracking-tight text-[#141414]">
+                      {loading ? "..." : formatCompactMoney(metrics.todayRevenue)}
+                    </span>
+                    <span className="text-[11px] font-semibold uppercase text-neutral-400">
+                      VND
+                    </span>
+                  </div>
+                  <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700">
+                    {metrics.revenueDeltaText}
+                  </span>
+                </div>
               </div>
-            )}
+
+              {/* KPI 2: Pending Orders */}
+              <button
+                type="button"
+                onClick={() => navigate("/orders")}
+                className="cursor-pointer rounded-2xl border border-[#EAE8E3] bg-white p-5 text-left shadow-2xs transition hover:border-neutral-300 hover:shadow-sm"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-xs font-semibold text-neutral-600">
+                    Đơn hàng chờ xử lý
+                  </p>
+                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
+                    <Package className="h-4 w-4" />
+                  </span>
+                </div>
+                <div className="mt-4 flex items-baseline justify-between gap-2">
+                  <span className="text-2xl font-extrabold tracking-tight text-[#141414]">
+                    {loading ? "..." : metrics.pendingOrdersCount}
+                  </span>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                      metrics.pendingOrdersCount > 0
+                        ? "bg-amber-50 text-amber-700"
+                        : "bg-emerald-50 text-emerald-700"
+                    }`}
+                  >
+                    {metrics.pendingOrdersCount > 0 ? "Cần duyệt" : "Đã xử lý"}
+                  </span>
+                </div>
+              </button>
+
+              {/* KPI 3: Customers */}
+              <button
+                type="button"
+                onClick={() => navigate("/customers")}
+                className="cursor-pointer rounded-2xl border border-[#EAE8E3] bg-white p-5 text-left shadow-2xs transition hover:border-neutral-300 hover:shadow-sm"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-xs font-semibold text-neutral-600">
+                    Khách hàng mới
+                  </p>
+                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+                    <Users className="h-4 w-4" />
+                  </span>
+                </div>
+                <div className="mt-4 flex items-baseline justify-between gap-2">
+                  <span className="text-2xl font-extrabold tracking-tight text-[#141414]">
+                    {loading ? "..." : metrics.totalCustomers}
+                  </span>
+                  <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                    {metrics.customerBadgeText}
+                  </span>
+                </div>
+              </button>
+
+              {/* KPI 4: Inventory Stock */}
+              <button
+                type="button"
+                onClick={() => navigate("/admin/inventory")}
+                className="cursor-pointer rounded-2xl border border-[#EAE8E3] bg-white p-5 text-left shadow-2xs transition hover:border-neutral-300 hover:shadow-sm"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-xs font-semibold text-neutral-600">
+                    Sản phẩm tồn kho
+                  </p>
+                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-50 text-violet-600">
+                    <Shirt className="h-4 w-4" />
+                  </span>
+                </div>
+                <div className="mt-4 flex items-baseline justify-between gap-2">
+                  <span className="text-2xl font-extrabold tracking-tight text-[#141414]">
+                    {loading ? "..." : formatCompactCount(metrics.totalStock)}
+                  </span>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                      metrics.lowStockVariants > 10
+                        ? "bg-amber-50 text-amber-700"
+                        : "bg-sky-50 text-sky-700"
+                    }`}
+                  >
+                    {metrics.lowStockVariants > 10 ? "Cần nhập thêm" : "Ổn định"}
+                  </span>
+                </div>
+              </button>
+            </section>
+
+            {/* Row 2: Revenue Chart + Latest Orders */}
+            <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+              {/* 7-Day Revenue Area Chart */}
+              <div className="rounded-2xl border border-[#EAE8E3] bg-white p-6 shadow-2xs lg:col-span-7">
+                <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-sm font-extrabold uppercase tracking-tight text-[#141414]">
+                      BIỂU ĐỒ DOANH THU 7 NGÀY GẦN NHẤT
+                    </h2>
+                    <p className="mt-0.5 text-xs text-neutral-500">
+                      Doanh thu theo ngày ({metrics.rangeLabel})
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-sm font-extrabold text-[#3B49DF]">
+                      {formatCompactMoney(metrics.highlightRevenue)} VND
+                    </span>
+                  </div>
+                </div>
+
+                <div className="h-56 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart
+                      data={metrics.chartPoints}
+                      margin={{ top: 10, right: 12, left: -10, bottom: 0 }}
+                    >
+                      <defs>
+                        <linearGradient id="hqRevenueGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#3B49DF" stopOpacity={0.22} />
+                          <stop offset="95%" stopColor="#3B49DF" stopOpacity={0.01} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid
+                        strokeDasharray="3 3"
+                        vertical={false}
+                        stroke="#F0EFEA"
+                      />
+                      <XAxis
+                        dataKey="label"
+                        tick={{ fontSize: 11, fill: "#737373" }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <YAxis
+                        tickFormatter={formatAxisMoney}
+                        tick={{ fontSize: 11, fill: "#737373" }}
+                        axisLine={false}
+                        tickLine={false}
+                        width={46}
+                      />
+                      <Tooltip
+                        formatter={(value) => [
+                          `${Number(value || 0).toLocaleString("vi-VN")}đ`,
+                          "Doanh thu",
+                        ]}
+                        contentStyle={{
+                          borderRadius: "12px",
+                          border: "1px solid #EAE8E3",
+                          fontSize: "12px",
+                          boxShadow: "0 10px 24px -8px rgba(20,20,20,0.12)",
+                        }}
+                      />
+                      <Area
+                        type="monotone"
+                        dataKey="revenue"
+                        stroke="#3B49DF"
+                        strokeWidth={2.2}
+                        fill="url(#hqRevenueGrad)"
+                        activeDot={{ r: 5, fill: "#3B49DF", stroke: "#FFFFFF", strokeWidth: 2 }}
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+              {/* Latest Orders */}
+              <div className="rounded-2xl border border-[#EAE8E3] bg-white p-6 shadow-2xs lg:col-span-5">
+                <div className="mb-4 flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-extrabold uppercase tracking-tight text-[#141414]">
+                    ĐƠN HÀNG MỚI NHẤT
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => navigate("/orders")}
+                    className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-[#3B49DF] transition hover:underline"
+                  >
+                    <span>Xem tất cả</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                {latestOrders.length === 0 ? (
+                  <div className="flex h-48 items-center justify-center text-xs text-neutral-400">
+                    {loading ? "Đang tải đơn hàng..." : "Chưa có đơn hàng phù hợp."}
+                  </div>
+                ) : (
+                  <div className="divide-y divide-[#EAE8E3]">
+                    {latestOrders.map((order) => {
+                      const badge = getOrderStatusBadge(order.status);
+                      return (
+                        <button
+                          key={order.id}
+                          type="button"
+                          onClick={() => navigate("/orders")}
+                          className="flex w-full cursor-pointer items-center justify-between gap-3 py-3.5 text-left transition hover:bg-[#FAF9F6]/70"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate font-mono text-xs font-bold text-[#141414]">
+                              #{order.orderCode}
+                            </p>
+                            <p className="mt-0.5 truncate text-xs text-neutral-500">
+                              {order.fullName || "Khách vãng lai"}
+                            </p>
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-2.5">
+                            <span className="text-xs font-extrabold text-[#141414]">
+                              {Number(order.totalAmount || 0).toLocaleString("vi-VN")}đ
+                            </span>
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${badge.className}`}
+                            >
+                              {badge.label}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </section>
+
+            {/* Row 3: Quick Access Shortcuts */}
+            <section className="rounded-2xl border border-[#EAE8E3] bg-white p-6 shadow-2xs">
+              <div className="mb-4">
+                <h2 className="text-sm font-extrabold uppercase tracking-tight text-[#141414]">
+                  TRUY CẬP NHANH
+                </h2>
+                <p className="mt-0.5 text-xs text-neutral-500">
+                  Lối tắt truy cập các phân mục quản lý.
+                </p>
+              </div>
+
+              {quickShortcuts.length === 0 ? (
+                <p className="py-6 text-center text-xs text-neutral-400">
+                  Không tìm thấy phân mục phù hợp với &ldquo;{searchTerm}&rdquo;.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {quickShortcuts.map((item) => {
+                    const Icon = item.icon;
+                    const showBadge = !(item.hideZero && item.badge === 0);
+                    return (
+                      <button
+                        key={item.path}
+                        type="button"
+                        onClick={() => navigate(item.path)}
+                        className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-[#EAE8E3] bg-[#FAF9F6]/60 px-4 py-3 text-left transition hover:border-[#141414] hover:bg-white"
+                      >
+                        <span className="flex min-w-0 items-center gap-3">
+                          <span
+                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${item.iconBoxClass}`}
+                          >
+                            <Icon className="h-4 w-4" />
+                          </span>
+                          <span className="truncate text-xs font-bold text-[#141414]">
+                            {item.title}
+                          </span>
+                        </span>
+
+                        {showBadge && (
+                          <span
+                            className={`inline-flex h-5 min-w-[24px] shrink-0 items-center justify-center rounded-full px-2 text-[11px] font-bold ${item.badgeClass}`}
+                          >
+                            {item.badge}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
           </div>
-        </div>
+        </main>
       </div>
     </div>
   );

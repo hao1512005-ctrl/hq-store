@@ -28,6 +28,7 @@ import {
   handleProductImageError,
 } from "../utils/imageFallback";
 import { compareProductSizes } from "../utils/productFilters";
+import { calculateShippingFee, FREE_SHIPPING_THRESHOLD } from "../utils/shipping";
 
 interface CartVariantOption {
   id: number;
@@ -439,7 +440,10 @@ const CartPage = () => {
       : Math.min(promoResult.discountValue, totalPrice);
   }, [promoResult, totalPrice]);
 
-  const totalAfterDiscount = totalPrice - discountAmount;
+  const shippingFee = calculateShippingFee(totalPrice);
+  const amountToFreeShip = Math.max(0, FREE_SHIPPING_THRESHOLD - totalPrice);
+  const totalAfterDiscount =
+    Math.max(0, totalPrice - discountAmount) + shippingFee;
 
   return (
     <div className="min-h-screen bg-[#FAF9F6] pb-16 text-neutral-900">
@@ -925,10 +929,51 @@ const CartPage = () => {
 
                   <div className="flex items-center justify-between">
                     <span>Phí vận chuyển tiêu chuẩn</span>
-                    <span className="font-semibold text-emerald-700">
-                      Miễn phí
-                    </span>
+                    {selectedCartItems.length === 0 ? (
+                      <span className="font-semibold text-neutral-950">0đ</span>
+                    ) : shippingFee === 0 ? (
+                      <span className="font-semibold text-emerald-700">
+                        Miễn phí
+                      </span>
+                    ) : (
+                      <span className="font-semibold text-neutral-950">
+                        {shippingFee.toLocaleString("vi-VN")}đ
+                      </span>
+                    )}
                   </div>
+
+                  {selectedCartItems.length > 0 && (
+                    <div className="rounded-xl border border-neutral-200/80 bg-[#FAF9F6] px-3 py-2.5 text-[11px]">
+                      {amountToFreeShip > 0 ? (
+                        <>
+                          <p className="font-medium text-neutral-700">
+                            Mua thêm{" "}
+                            <strong className="font-bold text-neutral-950">
+                              {amountToFreeShip.toLocaleString("vi-VN")}đ
+                            </strong>{" "}
+                            để được miễn phí vận chuyển (đơn từ 500.000đ).
+                          </p>
+                          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-neutral-200">
+                            <div
+                              className="h-full bg-neutral-950 transition-all"
+                              style={{
+                                width: `${Math.min(
+                                  100,
+                                  Math.round(
+                                    (totalPrice / FREE_SHIPPING_THRESHOLD) * 100
+                                  )
+                                )}%`,
+                              }}
+                            />
+                          </div>
+                        </>
+                      ) : (
+                        <p className="font-medium text-emerald-700">
+                          ✓ Đơn hàng từ 500.000đ — Miễn phí vận chuyển toàn quốc.
+                        </p>
+                      )}
+                    </div>
+                  )}
 
                   {discountAmount > 0 && promoResult && (
                     <div className="flex items-center justify-between text-emerald-700">

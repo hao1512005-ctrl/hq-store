@@ -18,6 +18,7 @@ import {
   getSafeProductImage,
   handleProductImageError,
 } from "../utils/imageFallback";
+import { calculateShippingFee } from "../utils/shipping";
 
 type CheckoutItemWithColor = CheckoutCartItem & {
   color?: string;
@@ -101,8 +102,11 @@ const PaymentPage = () => {
     (sum, item) => sum + Number(item.total ?? item.price * item.quantity),
     0
   );
-  const discountDiff =
-    itemsSubtotal > totalAmount ? itemsSubtotal - totalAmount : 0;
+  const shippingFee = calculateShippingFee(itemsSubtotal);
+  const discountDiff = Math.max(
+    0,
+    (itemsSubtotal > 0 ? itemsSubtotal + shippingFee : 0) - Number(totalAmount)
+  );
 
   return (
     <div className="min-h-screen bg-[#FAF9F6] pb-16 text-neutral-900">
@@ -225,6 +229,18 @@ const PaymentPage = () => {
                   </span>
                 </div>
               )}
+              <div className="flex items-center justify-between">
+                <span>Phí vận chuyển</span>
+                <span
+                  className={`font-semibold ${
+                    shippingFee === 0 ? "text-emerald-700" : "text-neutral-950"
+                  }`}
+                >
+                  {shippingFee === 0
+                    ? "Miễn phí (0đ)"
+                    : `${shippingFee.toLocaleString("vi-VN")}đ`}
+                </span>
+              </div>
             </div>
 
             <div className="mt-4 flex items-baseline justify-between border-t border-neutral-200 pt-4">

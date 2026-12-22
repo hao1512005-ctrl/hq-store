@@ -29,6 +29,7 @@ import {
   getSafeProductImage,
   handleProductImageError,
 } from "../utils/imageFallback";
+import { calculateShippingFee } from "../utils/shipping";
 
 const CITIES = [
   "Hà Nội",
@@ -132,10 +133,10 @@ const CheckoutPage = () => {
     return Math.min(promoResult.discountValue, totalPrice);
   }, [promoResult, totalPrice]);
 
-  const shippingCost = 0;
+  const shippingCost = calculateShippingFee(totalPrice);
   const taxAmount = 0;
   const totalAfterDiscount =
-    totalPrice - discountAmount + shippingCost + taxAmount;
+    Math.max(0, totalPrice - discountAmount) + shippingCost + taxAmount;
 
   const totalItemsCount = useMemo(
     () =>
@@ -680,10 +681,19 @@ const CheckoutPage = () => {
                 </div>
                 <div className="flex items-center justify-between">
                   <span>Phí vận chuyển</span>
-                  <span className="font-semibold text-neutral-950">
-                    Miễn phí
+                  <span
+                    className={`font-semibold ${
+                      shippingCost === 0 ? "text-emerald-700" : "text-neutral-950"
+                    }`}
+                  >
+                    {shippingCost === 0
+                      ? "Miễn phí"
+                      : `${shippingCost.toLocaleString("vi-VN")}đ`}
                   </span>
                 </div>
+                <p className="text-[11px] text-neutral-400">
+                  Miễn phí đơn từ 500.000đ • Dưới 500.000đ đồng giá 30.000đ toàn quốc
+                </p>
                 {discountAmount > 0 && promoResult && (
                   <div className="flex items-center justify-between text-emerald-700">
                     <span>Giảm giá (Mã {promoResult.code})</span>

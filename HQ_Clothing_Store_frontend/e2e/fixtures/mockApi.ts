@@ -557,6 +557,8 @@ export async function installMockApi(
         discount = Math.min(100000, subtotal);
       }
 
+      const shippingFee = subtotal <= 0 ? 0 : subtotal >= 500_000 ? 0 : 30_000;
+      const discountedSubtotal = Math.max(0, subtotal - discount);
       const id = state.nextOrderId++;
       const orderCode = `HQ26122200${id}`;
       const normalizedMethod =
@@ -574,7 +576,7 @@ export async function installMockApi(
         email: body.email,
         phone: body.phone,
         address: body.address,
-        totalAmount: Math.max(0, subtotal - discount),
+        totalAmount: discountedSubtotal + shippingFee,
         status: "Pending",
         paymentMethod: normalizedMethod,
         paymentStatus: "Unpaid",

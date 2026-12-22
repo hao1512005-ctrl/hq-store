@@ -276,4 +276,38 @@ test.describe("H&Q Store Critical E2E Flows", () => {
     await expect(page).toHaveURL(/\/orders-history\/888$/);
     expect(state.notifications[0].isRead).toBe(true);
   });
+
+  test("E2E-08: Orders under 500k apply 30k flat shipping fee in Cart, Checkout, and created Order", async ({
+    page,
+  }) => {
+    const state = createDefaultMockState();
+    // Variant 401: "Áo Sơ Mi Linen Trắng" = 420.000đ (< 500.000đ)
+    state.cartItems = [{ id: 1, variantId: 401, quantity: 1 }];
+    state.nextCartItemId = 2;
+
+    await installMockApi(page, state);
+    await seedCustomerSession(page);
+
+    await page.goto("/cart");
+    await page.getByRole("checkbox", { name: /CHỌN TẤT CẢ/i }).check();
+
+    await expect(page.getByText("30.000đ")).toBeVisible();
+    await expect(page.getByText("450.000đ")).toBeVisible();
+    await expect(page.getByText(/Mua thêm 80\.000đ/)).toBeVisible();
+
+    await page.getByRole("button", { name: "TIẾN HÀNH THANH TOÁN" }).click();
+    await expect(page).toHaveURL(/\/checkout$/);
+    await expect(page.getByText("30.000đ").first()).toBeVisible();
+    await expect(page.getByText("450.000đ")).toBeVisible();
+
+    await page.getByPlaceholder("Nguyễn Văn A").fill("Lê Phí Ship");
+    await page.getByPlaceholder("nguyenvana@gmail.com").fill("customer@hqstore.vn");
+    await page.getByPlaceholder("0901 234 567").fill("0912345678");
+    await page.getByPlaceholder("Số 120 Phố Huế, Hai Bà Trưng").fill("120 Phố Huế");
+    await page.getByText("Thanh toán khi nhận hàng (COD)").click();
+
+    await page.getByRole("button", { name: "HOÀN TẤT THANH TOÁN" }).click();
+    await expect(page).toHaveURL(/\/home$/);
+    expect(state.orders[0].totalAmount).toBe(450000);
+  });
 });

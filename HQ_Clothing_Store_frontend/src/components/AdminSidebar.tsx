@@ -1,72 +1,191 @@
-import React from 'react';
-import { useNavigate } from 'react-router-dom';
-import { FiShoppingCart, FiUsers, FiBox, FiBarChart, FiLogOut, FiTag, FiHome, FiFileText } from 'react-icons/fi';
+import React from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import {
+  BarChart3,
+  Building2,
+  FileText,
+  LayoutDashboard,
+  LogOut,
+  Package,
+  Shirt,
+  ShoppingBag,
+  Tag,
+  Users,
+} from "lucide-react";
 
 interface AdminSidebarProps {
   sidebarOpen: boolean;
   setSidebarOpen: (open: boolean) => void;
+  pendingOrdersCount?: number;
 }
 
-const AdminSidebar: React.FC<AdminSidebarProps> = ({ sidebarOpen, setSidebarOpen }) => {
+interface SidebarNavItem {
+  label: string;
+  path: string;
+  icon: React.ComponentType<{ className?: string }>;
+  badge?: number;
+}
+
+interface SidebarSection {
+  title: string;
+  items: SidebarNavItem[];
+}
+
+const AdminSidebar: React.FC<AdminSidebarProps> = ({
+  sidebarOpen,
+  setSidebarOpen,
+  pendingOrdersCount,
+}) => {
   const navigate = useNavigate();
-  
-  const menuItems = [
-    { icon: FiHome, label: 'Điều khiển', path: '/admin' },
-    { icon: FiUsers, label: 'Khách hàng', path: '/customers' },
-    { icon: FiBox, label: 'Nhà cung cấp', path: '/suppliers' },
-    { icon: FiTag, label: 'Khuyến mại', path: '/admin/promotions' },
-    { icon: FiBox, label: 'Kho', path: '/admin/inventory' },
-    { icon: FiBox, label: 'Sản phẩm', path: '/admin/products' },
-    { icon: FiBarChart, label: 'Báo cáo thống kê', path: '/reports' },
-    { icon: FiFileText, label: 'Tin tức', path: '/admin/news' },
-    { icon: FiShoppingCart, label: 'Đơn hàng', path: '/orders' },
+  const location = useLocation();
+
+  const sections: SidebarSection[] = [
+    {
+      title: "TỔNG QUAN",
+      items: [
+        { label: "Điều khiển", path: "/admin", icon: LayoutDashboard },
+      ],
+    },
+    {
+      title: "BÁN HÀNG",
+      items: [
+        {
+          label: "Đơn hàng",
+          path: "/orders",
+          icon: ShoppingBag,
+          badge: pendingOrdersCount,
+        },
+        { label: "Khách hàng", path: "/customers", icon: Users },
+        { label: "Khuyến mãi", path: "/admin/promotions", icon: Tag },
+      ],
+    },
+    {
+      title: "SẢN PHẨM",
+      items: [
+        { label: "Sản phẩm", path: "/admin/products", icon: Shirt },
+        { label: "Kho", path: "/admin/inventory", icon: Package },
+        { label: "Nhà cung cấp", path: "/suppliers", icon: Building2 },
+      ],
+    },
+    {
+      title: "NỘI DUNG & DỮ LIỆU",
+      items: [
+        { label: "Báo cáo thống kê", path: "/reports", icon: BarChart3 },
+        { label: "Tin tức", path: "/admin/news", icon: FileText },
+      ],
+    },
   ];
+
+  const handleNavigate = (path: string) => {
+    navigate(path);
+    if (window.innerWidth < 768) {
+      setSidebarOpen(false);
+    }
+  };
 
   return (
     <>
-      {/* Mobile Overlay */}
       {sidebarOpen && (
-        <div className="fixed inset-0 bg-black/50 z-40 md:hidden" onClick={() => setSidebarOpen(false)} />
+        <div
+          className="fixed inset-0 z-40 bg-black/50 backdrop-blur-xs md:hidden"
+          onClick={() => setSidebarOpen(false)}
+        />
       )}
-      
-      <div className={`fixed md:relative z-50 h-full ${sidebarOpen ? 'w-64 translate-x-0' : '-translate-x-full md:translate-x-0 md:w-20 w-64'} bg-white text-black transition-all duration-300 flex flex-col shadow-lg border-r border-gray-200 shrink-0`}>
-      <div className="p-4 border-b border-gray-200 flex items-center gap-3 hover:bg-black hover:text-white transition cursor-pointer rounded-lg m-2">
-        <div className="bg-black text-white p-2 rounded font-bold text-lg shrink-0">🛒</div>
-        {sidebarOpen && <span className="text-base font-bold truncate">H&Q SHOP</span>}
-      </div>
 
-      <div className="flex-1 py-4 overflow-y-auto px-2">
-        <div className="space-y-1">
-          {menuItems.map((item, index) => {
-            const Icon = item.icon;
-            return (
-              <button
-                key={index}
-                onClick={() => navigate(item.path)}
-                className="w-full flex items-center gap-3 px-4 py-3 text-black bg-white hover:bg-black hover:text-white rounded-lg text-sm font-medium transition duration-200 group"
-              >
-                <Icon className="shrink-0 text-lg" />
-                {sidebarOpen && <span className="truncate">{item.label}</span>}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Logout */}
-      <div className="border-t border-gray-200 p-4 m-2">
-        <button 
-          onClick={() => {
-            sessionStorage.clear();
-            window.location.href = "/auth";
-          }}
-          className="w-full flex items-center gap-3 px-4 py-3 hover:bg-red-600 hover:text-white rounded-lg text-sm font-medium transition duration-200 text-black bg-white"
+      <aside
+        className={`fixed z-50 flex h-full shrink-0 flex-col border-r border-white/10 bg-[#111318] text-neutral-300 transition-all duration-300 md:relative ${
+          sidebarOpen
+            ? "w-64 translate-x-0"
+            : "w-64 -translate-x-full md:w-20 md:translate-x-0"
+        }`}
+      >
+        {/* Top Brand Row */}
+        <button
+          type="button"
+          onClick={() => handleNavigate("/admin")}
+          className={`flex items-center gap-2.5 border-b border-white/10 px-5 py-5 text-left transition hover:bg-white/5 ${
+            !sidebarOpen ? "md:justify-center md:px-2" : ""
+          }`}
         >
-          <FiLogOut className="shrink-0 text-lg" />
-          {sidebarOpen && <span>Đăng xuất</span>}
+          <span className="text-lg font-extrabold tracking-tight text-white">
+            H&amp;Q
+          </span>
+          {sidebarOpen && (
+            <span className="rounded-full border border-amber-500/30 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-300">
+              ADMIN
+            </span>
+          )}
         </button>
-      </div>
-    </div>
+
+        {/* Categorized Menu */}
+        <nav className="scrollbar-hide flex-1 space-y-5 overflow-y-auto px-3 py-5">
+          {sections.map((section) => (
+            <div key={section.title}>
+              {sidebarOpen && (
+                <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-neutral-500">
+                  {section.title}
+                </p>
+              )}
+
+              <div className="space-y-1">
+                {section.items.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = location.pathname === item.path;
+                  return (
+                    <button
+                      key={item.path}
+                      type="button"
+                      onClick={() => handleNavigate(item.path)}
+                      title={!sidebarOpen ? item.label : undefined}
+                      className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+                        isActive
+                          ? "bg-[#1E2336] text-white shadow-xs"
+                          : "text-neutral-400 hover:bg-white/5 hover:text-white"
+                      } ${!sidebarOpen ? "md:justify-center md:px-2" : ""}`}
+                    >
+                      <span className="flex min-w-0 items-center gap-3">
+                        <Icon
+                          className={`h-4 w-4 shrink-0 ${
+                            isActive ? "text-indigo-300" : "text-neutral-400"
+                          }`}
+                        />
+                        {sidebarOpen && (
+                          <span className="truncate text-[13px]">
+                            {item.label}
+                          </span>
+                        )}
+                      </span>
+
+                      {sidebarOpen &&
+                        typeof item.badge === "number" &&
+                        item.badge > 0 && (
+                          <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-amber-500 px-1.5 text-[10px] font-bold text-neutral-950">
+                            {item.badge}
+                          </span>
+                        )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </nav>
+
+        {/* Bottom Logout */}
+        <div className="border-t border-white/10 p-3">
+          <button
+            type="button"
+            onClick={() => navigate("/logout")}
+            title={!sidebarOpen ? "Đăng xuất" : undefined}
+            className={`flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium text-neutral-400 transition hover:bg-red-500/15 hover:text-red-300 ${
+              !sidebarOpen ? "md:justify-center md:px-2" : ""
+            }`}
+          >
+            <LogOut className="h-4 w-4 shrink-0" />
+            {sidebarOpen && <span>Đăng xuất</span>}
+          </button>
+        </div>
+      </aside>
     </>
   );
 };
