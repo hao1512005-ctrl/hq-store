@@ -1,6 +1,6 @@
 import React, { useRef, useState, useEffect, useMemo } from 'react';
 import gsap from 'gsap';
-import { Heart } from 'lucide-react';
+import { Heart, ShoppingBag } from 'lucide-react';
 import { API_BASE, type Product } from '../services/api';
 import { getSafeProductImage, handleProductImageError } from '../utils/imageFallback';
 import { useNavigate } from 'react-router-dom';
@@ -57,7 +57,7 @@ const ProductCard: React.FC<ProductCardProps> = ({
   const buttonRef = useRef<HTMLButtonElement>(null);
   const [selectedColor, setSelectedColor] = useState<string | null>(null);
   const [selectedSize, setSelectedSize] = useState<string | null>(null);
-  const [quantity, setQuantity] = useState<number>(1);
+  const quantity = 1;
   const [isFavorite, setIsFavorite] = useState(false);
 
   const availableColors = useMemo(
@@ -134,15 +134,6 @@ const ProductCard: React.FC<ProductCardProps> = ({
     } catch (err: any) {
       console.error("Lỗi đồng bộ wishlist:", err);
       toast.error(err.response?.data?.message || "Lỗi khi cập nhật danh sách yêu thích!");
-    }
-  };
-
-  const handleQuantity = (type: 'plus' | 'minus') => {
-    if (type === 'plus') {
-      const maxStock = Number(activeVariant?.stockQuantity) || 99;
-      if (quantity < maxStock) setQuantity(prev => prev + 1);
-    } else {
-      if (quantity > 1) setQuantity(prev => prev - 1);
     }
   };
 
@@ -235,115 +226,104 @@ const ProductCard: React.FC<ProductCardProps> = ({
 
         <button
           onClick={handleToggleFavorite}
-          className="absolute right-3 top-3 z-10 rounded-full bg-white/90 p-2 text-red-500 shadow-md transition hover:scale-105"
+          className={`absolute right-3 top-3 z-10 rounded-full bg-white/95 p-2 shadow-sm border border-gray-100 transition hover:scale-105 cursor-pointer ${
+            isFavorite ? 'text-red-500' : 'text-gray-700 hover:text-red-500'
+          }`}
           aria-label={isFavorite ? "Xóa khỏi yêu thích" : "Thêm vào yêu thích"}
         >
-          <Heart fill={isFavorite ? "currentColor" : "none"} stroke="currentColor" size={18} />
+          <Heart fill={isFavorite ? "currentColor" : "none"} stroke="currentColor" size={16} />
         </button>
 
-        <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-all duration-300 flex flex-col items-center justify-end pb-4 px-3">
-          <div className="flex flex-wrap justify-center gap-1 mb-1.5 lg:translate-y-4 group-hover:translate-y-0 transition-transform duration-500">
-            {availableColors.map((color) => (
-              <button
-                key={color}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSelectedColor(color);
-                  if (selectedSize && !variants.some((v) => v.color === color && v.size === selectedSize)) {
-                    setSelectedSize(null);
-                  }
-                }}
-                title={color}
-                className={`w-5 h-5 rounded-full border border-gray-300 transition-all duration-300 shrink-0 ${
-                  selectedColor === color
-                    ? 'ring-2 ring-white scale-110 shadow-md'
-                    : 'hover:scale-110 shadow-sm'
-                }`}
-                style={{ backgroundColor: getColorHex(color) }}
-              />
-            ))}
-          </div>
-
-          <div className="flex flex-wrap justify-center gap-1.5 mb-3 lg:translate-y-4 group-hover:translate-y-0 transition-transform duration-500">
-            {allSizes.map((size) => {
-              const isAvailable = !selectedColor || variants.some((v) => v.color === selectedColor && v.size === size);
-              return (
-                <button
-                  key={size}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (isAvailable) {
-                      setSelectedSize(size);
-                      if (!selectedColor) {
-                        const colorForSize = variants.find((v) => v.size === size)?.color;
-                        if (colorForSize) setSelectedColor(colorForSize);
+        {/* Thanh Quick-Add nổi bo tròn ở cạnh dưới ảnh khi hover giống mẫu */}
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="absolute inset-x-2.5 bottom-2.5 z-10 opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-300"
+        >
+          <div className="bg-white/92 backdrop-blur-md border border-white/80 rounded-xl shadow-lg p-1.5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1 overflow-x-auto scrollbar-hide">
+              {allSizes.map((size) => {
+                const isAvailable = !selectedColor || variants.some((v) => v.color === selectedColor && v.size === size);
+                return (
+                  <button
+                    key={size}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (isAvailable) {
+                        setSelectedSize(size);
+                        if (!selectedColor) {
+                          const colorForSize = variants.find((v) => v.size === size)?.color;
+                          if (colorForSize) setSelectedColor(colorForSize);
+                        }
                       }
-                    }
-                  }}
-                  disabled={!isAvailable}
-                  className={`min-w-8 h-8 px-1 flex items-center justify-center text-[10px] font-bold border transition-all duration-300 rounded-sm ${
-                    selectedSize === size
-                      ? 'bg-black text-white border-black'
-                      : isAvailable
-                        ? 'bg-white/90 text-black border-transparent hover:border-black'
-                        : 'bg-gray-200 text-gray-400 border-transparent cursor-not-allowed opacity-50'
-                  }`}
-                >
-                  {size}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex items-center bg-white/95 rounded-sm mb-3 w-full justify-between px-3 py-2 lg:translate-y-4 group-hover:translate-y-0 transition-transform duration-500 delay-75 shadow-sm">
-            <span className="text-[9px] font-bold uppercase text-gray-500 tracking-wider">Số lượng</span>
-            <div className="flex items-center gap-4">
-              <button onClick={(e) => { e.stopPropagation(); handleQuantity('minus'); }} className="text-sm font-bold hover:text-red-500">-</button>
-              <span className="text-xs font-bold w-4 text-center">{quantity}</span>
-              <button onClick={(e) => { e.stopPropagation(); handleQuantity('plus'); }} className="text-sm font-bold hover:text-green-500">+</button>
+                    }}
+                    disabled={!isAvailable}
+                    className={`min-w-7 h-7 px-1.5 flex items-center justify-center text-[10px] font-bold rounded-lg transition-all cursor-pointer shrink-0 ${
+                      selectedSize === size
+                        ? 'bg-white text-black border border-gray-300 shadow-xs'
+                        : isAvailable
+                          ? 'text-gray-600 hover:text-black hover:bg-black/5'
+                          : 'text-gray-300 cursor-not-allowed line-through'
+                    }`}
+                  >
+                    {size}
+                  </button>
+                );
+              })}
             </div>
-          </div>
 
-          <button
-            ref={buttonRef}
-            onClick={handleAddToCart}
-            disabled={!!(variantToAdd && Number(variantToAdd.stockQuantity ?? (variantToAdd as any).stock_quantity) <= 0)}
-            className={`add-to-cart w-full relative h-11.25 rounded-sm bg-black text-white text-[10px] font-bold uppercase overflow-hidden tracking-widest transition-all duration-300 ${
-              variantToAdd && Number(variantToAdd.stockQuantity ?? (variantToAdd as any).stock_quantity) <= 0 ? 'opacity-50 cursor-not-allowed' : 'hover:bg-zinc-900'
-            }`}
-            style={{
+            <button
+              ref={buttonRef}
+              type="button"
+              onClick={handleAddToCart}
+              disabled={!!(variantToAdd && Number(variantToAdd.stockQuantity ?? (variantToAdd as { stock_quantity?: number | string }).stock_quantity) <= 0)}
+              className={`add-to-cart relative shrink-0 px-3 py-2 rounded-lg bg-[#141414] text-white text-[10px] font-bold uppercase tracking-wider overflow-hidden transition-all cursor-pointer ${
+                variantToAdd && Number(variantToAdd.stockQuantity ?? (variantToAdd as { stock_quantity?: number | string }).stock_quantity) <= 0
+                  ? 'opacity-50 cursor-not-allowed'
+                  : 'hover:bg-black'
+              }`}
+              style={{
                 '--shirt-y': '-42px',
                 '--shirt-scale': 0,
                 '--cart-x': '-120px',
                 '--cart-scale': 0.6,
                 '--text-o': 1,
                 '--background-scale': 1
-            } as React.CSSProperties}
-          >
-            <span className="relative z-10 block transition-opacity duration-300" style={{ opacity: 'var(--text-o)' }}>
-              {variantToAdd 
-                ? (Number(variantToAdd.stockQuantity ?? (variantToAdd as any).stock_quantity) <= 0 
-                    ? 'Hết Hàng' 
-                    : `Add - ${(Number(displayPrice) * quantity).toLocaleString()}đ`)
-                : 'Chọn Phân Loại'}
-            </span>
+              } as React.CSSProperties}
+            >
+              <span
+                className="relative z-10 inline-flex items-center gap-1.5 transition-opacity duration-300 whitespace-nowrap"
+                style={{ opacity: 'var(--text-o)' }}
+              >
+                <ShoppingBag size={12} />
+                <span>
+                  {variantToAdd && Number(variantToAdd.stockQuantity ?? (variantToAdd as { stock_quantity?: number | string }).stock_quantity) <= 0
+                    ? 'Hết hàng'
+                    : 'Thêm vào giỏ'}
+                </span>
+              </span>
 
-            <div className="shirt pointer-events-none absolute left-1/2 top-0 -ml-3 origin-bottom"
-                 style={{
-                    transform: 'translateY(var(--shirt-y)) scale(var(--shirt-scale))',
-                    opacity: 'var(--shirt-scale)'
-                 }}>
+              <div
+                className="shirt pointer-events-none absolute left-1/2 top-0 -ml-3 origin-bottom"
+                style={{
+                  transform: 'translateY(var(--shirt-y)) scale(var(--shirt-scale))',
+                  opacity: 'var(--shirt-scale)'
+                }}
+              >
                 <svg className="w-6 h-6 fill-white" viewBox="0 0 24 24"><path d="M4.99997 3L8.99997 1.5C8.99997 1.5 10.6901 3 12 3C13.3098 3 15 1.5 15 1.5L19 3L22.5 8L19.5 10.5L19 9.5L17.1781 18.6093C17.062 19.1901 16.778 19.7249 16.3351 20.1181C15.4265 20.925 13.7133 22.3147 12 23C10.2868 22.3147 8.57355 20.925 7.66487 20.1181C7.22198 19.7249 6.93798 19.1901 6.82183 18.6093L4.99997 9.5L4.5 10.5L1.5 8L4.99997 3Z" /></svg>
-            </div>
+              </div>
 
-            <div className="cart pointer-events-none absolute left-1/2 top-1/2 -ml-4.5 -mt-3.25"
-                 style={{
-                    transform: 'translateX(var(--cart-x)) scale(var(--cart-scale))',
-                    opacity: 'var(--cart-scale)'
-                 }}>
+              <div
+                className="cart pointer-events-none absolute left-1/2 top-1/2 -ml-4.5 -mt-3.25"
+                style={{
+                  transform: 'translateX(var(--cart-x)) scale(var(--cart-scale))',
+                  opacity: 'var(--cart-scale)'
+                }}
+              >
                 <svg className="w-9 h-6.5 fill-none stroke-white stroke-2" viewBox="0 0 36 26"><path d="M1 2.5H6L10 18.5H25.5L28.5 7.5L7.5 7.5" /><circle cx="11.5" cy="23" r="2" fill="currentColor" stroke="none" /><circle cx="24" cy="23" r="2" fill="currentColor" stroke="none" /></svg>
-            </div>
-          </button>
+              </div>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -380,7 +360,7 @@ const ProductCard: React.FC<ProductCardProps> = ({
           )}
         </div>
         <p className="text-[11px] font-bold text-black shrink-0">
-          {displayPrice.toLocaleString()}đ
+          {Number(displayPrice).toLocaleString('vi-VN')}đ
         </p>
       </div>
     </div>
