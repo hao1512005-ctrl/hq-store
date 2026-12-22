@@ -1,10 +1,31 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
+import {
+  ArrowLeft,
+  ArrowRight,
+  ChevronDown,
+  Gift,
+  Heart,
+  Minus,
+  Plus,
+  RefreshCw,
+  ShieldCheck,
+  ShoppingBag,
+  Tag,
+  Ticket,
+  Trash2,
+  X,
+  Zap,
+} from "lucide-react";
+import { toast } from "react-toastify";
 import { API_BASE, cartApi, promotionsApi } from "../services/api";
 import type { PromotionItem, PromotionValidationResult } from "../services/api";
 import { PromoSelectionModal } from "../components/PromoSelectionModal";
-import { getSafeProductImage, handleProductImageError } from "../utils/imageFallback";
+import {
+  getSafeProductImage,
+  handleProductImageError,
+} from "../utils/imageFallback";
 
 interface CartItem {
   id: number;
@@ -25,17 +46,50 @@ interface CartResponse {
   items: CartItem[];
 }
 
+const WISHLIST_KEY = "wishlistVariantIds";
+
+function readStoredWishlist(): number[] {
+  const raw = sessionStorage.getItem(WISHLIST_KEY);
+  if (!raw || raw === "undefined") return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed)
+      ? parsed.map((id) => Number(id)).filter((id) => Number.isFinite(id))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function readInitialPromo(): PromotionValidationResult | null {
+  const stored = sessionStorage.getItem("selectedPromo");
+  if (!stored) return null;
+  try {
+    return JSON.parse(stored) as PromotionValidationResult;
+  } catch {
+    sessionStorage.removeItem("selectedPromo");
+    return null;
+  }
+}
+
 const CartPage = () => {
   const navigate = useNavigate();
+  const initialPromo = useMemo(() => readInitialPromo(), []);
+
   const [cart, setCart] = useState<CartResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [promoCode, setPromoCode] = useState("");
-  const [promoMessage, setPromoMessage] = useState("");
-  const [promoResult, setPromoResult] = useState<PromotionValidationResult | null>(null);
+  const [promoCode, setPromoCode] = useState(initialPromo?.code || "");
+  const [promoMessage, setPromoMessage] = useState(
+    initialPromo ? `Mã ${initialPromo.code} đã được áp dụng.` : ""
+  );
+  const [promoResult, setPromoResult] =
+    useState<PromotionValidationResult | null>(initialPromo);
   const [isApplyingPromo, setIsApplyingPromo] = useState(false);
   const [promotions, setPromotions] = useState<PromotionItem[]>([]);
   const [showPromoModal, setShowPromoModal] = useState(false);
   const [selectedItems, setSelectedItems] = useState<number[]>([]);
+  const [wishlistIds, setWishlistIds] = useState<number[]>(readStoredWishlist);
+  const [giftWrap, setGiftWrap] = useState(false);
 
   const userId = Number(sessionStorage.getItem("userId"));
 
@@ -44,90 +98,154 @@ const CartPage = () => {
       navigate("/auth");
       return;
     }
-    fetchCart();
-    fetchPromotions();
-    restorePromo();
-  }, []);
 
-  const fetchCart = async () => {
-    try {
-      const res = await axios.get(`${API_BASE}/cart/${userId}`);
-      setCart(res.data);
-    } catch (err) {
-      console.error("Lỗi lấy cart:", err);
-    } finally {
-      setLoading(false);
-    }
-  };
+    let cancelled = false;
 
-  const fetchPromotions = async () => {
-    try {
-      const data = await promotionsApi.getAll();
-      setPromotions(data);
-    } catch (err) {
-      console.error("Lỗi lấy danh sách mã giảm giá:", err);
-    }
-  };
+    axios
+      .get(`${API_BASE}/cart/${userId}`)
+      .then((res) => {
+        if (!cancelled) {
+          setCart(res.data);
+        }
+      })
+      .catch((err) => {
+        console.error("Lỗi lấy cart:", err);
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      });
 
-  const restorePromo = () => {
-    const stored = sessionStorage.getItem("selectedPromo");
-    if (!stored) return;
+    promotionsApi
+      .getAll()
+      .then((data) => {
+        if (!cancelled) {
+          setPromotions(data);
+        }
+      })
+      .catch((err) => {
+        console.error("Lỗi lấy danh sách mã giảm giá:", err);
+      });
 
-    try {
-      const parsed: PromotionValidationResult = JSON.parse(stored);
-      setPromoCode(parsed.code);
-      setPromoResult(parsed);
-      setPromoMessage(`Mã ${parsed.code} đã được áp dụng.`);
-    } catch {
-      sessionStorage.removeItem("selectedPromo");
-    }
-  };
+    return () => {
+      cancelled = true;
+    };
+  }, [navigate, userId]);
 
   const handleQuantity = async (id: number, newQuantity: number) => {
     if (!cart) return;
 
-    const targetItem = cart.items.find(item => item.id === id);
+    const targetItem = cart.items.find((item) => item.id === id);
     if (!targetItem) return;
 
     const qty = Math.max(newQuantity, 1);
     if (targetItem.stockQuantity !== undefined && qty > targetItem.stockQuantity) {
-      alert(`Số lượng trong kho không đủ! Chỉ còn ${targetItem.stockQuantity} sản phẩm.`);
+      alert(
+        `Số lượng trong kho không đủ! Chỉ còn ${targetItem.stockQuantity} sản phẩm.`
+      );
       return;
     }
 
     try {
       await cartApi.updateQuantity(id, qty);
-      const updatedItems = cart.items.map(item =>
+      const updatedItems = cart.items.map((item) =>
         item.id === id
           ? { ...item, quantity: qty, total: qty * item.price }
           : item
       );
       setCart({ ...cart, items: updatedItems });
-    } catch (err: any) {
-      alert(err?.response?.data?.message || "Không thể cập nhật số lượng sản phẩm.");
+    } catch (err) {
+      if (axios.isAxiosError(err)) {
+        alert(
+          (err.response?.data as { message?: string } | undefined)?.message ||
+            "Không thể cập nhật số lượng sản phẩm."
+        );
+      } else {
+        alert("Không thể cập nhật số lượng sản phẩm.");
+      }
     }
   };
 
   const handleRemove = async (id: number) => {
-    const confirmDelete = window.confirm("Bạn có muốn xóa sản phẩm khỏi giỏ hàng không?");
+    const confirmDelete = window.confirm(
+      "Bạn có muốn xóa sản phẩm khỏi giỏ hàng không?"
+    );
     if (!confirmDelete) return;
 
     try {
       await cartApi.remove(id);
       if (!cart) return;
-      const updatedItems = cart.items.filter(item => item.id !== id);
+      const updatedItems = cart.items.filter((item) => item.id !== id);
       setCart({ ...cart, items: updatedItems });
-      setSelectedItems(prev => prev.filter(itemId => itemId !== id));
+      setSelectedItems((prev) => prev.filter((itemId) => itemId !== id));
     } catch (err) {
       console.error("Lỗi xóa sản phẩm:", err);
       alert("Không thể xóa sản phẩm khỏi giỏ hàng");
     }
   };
 
+  const handleRemoveSelected = async () => {
+    if (!cart || selectedItems.length === 0) return;
+
+    const confirmDelete = window.confirm(
+      `Bạn có muốn xóa ${selectedItems.length} sản phẩm đã chọn khỏi giỏ hàng không?`
+    );
+    if (!confirmDelete) return;
+
+    const removedIds: number[] = [];
+    for (const itemId of selectedItems) {
+      try {
+        await cartApi.remove(itemId);
+        removedIds.push(itemId);
+      } catch (err) {
+        console.error("Lỗi xóa sản phẩm:", err);
+      }
+    }
+
+    if (removedIds.length > 0) {
+      const updatedItems = cart.items.filter(
+        (item) => !removedIds.includes(item.id)
+      );
+      setCart({ ...cart, items: updatedItems });
+      setSelectedItems((prev) =>
+        prev.filter((itemId) => !removedIds.includes(itemId))
+      );
+      toast.info(`Đã xóa ${removedIds.length} sản phẩm khỏi giỏ hàng.`);
+    } else {
+      alert("Không thể xóa các sản phẩm đã chọn.");
+    }
+  };
+
+  const handleSaveToWishlist = async (variantId: number) => {
+    if (!userId) {
+      navigate("/auth");
+      return;
+    }
+
+    const exists = wishlistIds.includes(variantId);
+    if (exists) {
+      toast.info("Sản phẩm này đã có trong danh sách yêu thích.");
+      return;
+    }
+
+    try {
+      await axios.post(`${API_BASE}/wishlist`, { userId, variantId });
+      const next = Array.from(new Set([...wishlistIds, variantId]));
+      sessionStorage.setItem(WISHLIST_KEY, JSON.stringify(next));
+      setWishlistIds(next);
+      window.dispatchEvent(new Event("wishlistUpdated"));
+      toast.success("Đã lưu vào danh sách yêu thích!");
+    } catch (err) {
+      console.error("Lỗi thêm wishlist:", err);
+      toast.error("Không thể lưu vào danh sách yêu thích.");
+    }
+  };
+
   const toggleSelectItem = (id: number) => {
-    setSelectedItems(prev =>
+    setSelectedItems((prev) =>
       prev.includes(id)
-        ? prev.filter(itemId => itemId !== id)
+        ? prev.filter((itemId) => itemId !== id)
         : [...prev, id]
     );
   };
@@ -138,7 +256,7 @@ const CartPage = () => {
     if (selectedItems.length === cart.items.length) {
       setSelectedItems([]);
     } else {
-      setSelectedItems(cart.items.map(item => item.id));
+      setSelectedItems(cart.items.map((item) => item.id));
     }
   };
 
@@ -154,9 +272,12 @@ const CartPage = () => {
       setPromoResult(result);
       setPromoMessage(`Áp dụng mã ${result.code} thành công!`);
       sessionStorage.setItem("selectedPromo", JSON.stringify(result));
-    } catch (err: any) {
+    } catch (err) {
       setPromoResult(null);
-      setPromoMessage(err.response?.data?.message || "Mã giảm giá không hợp lệ hoặc đã hết hạn.");
+      const message = axios.isAxiosError(err)
+        ? (err.response?.data as { message?: string } | undefined)?.message
+        : undefined;
+      setPromoMessage(message || "Mã giảm giá không hợp lệ hoặc đã hết hạn.");
       sessionStorage.removeItem("selectedPromo");
     } finally {
       setIsApplyingPromo(false);
@@ -171,9 +292,12 @@ const CartPage = () => {
       setPromoResult(result);
       setPromoMessage(`Áp dụng mã ${result.code} thành công!`);
       sessionStorage.setItem("selectedPromo", JSON.stringify(result));
-    } catch (err: any) {
+    } catch (err) {
       setPromoResult(null);
-      setPromoMessage(err.response?.data?.message || "Mã giảm giá không hợp lệ hoặc đã hết hạn.");
+      const message = axios.isAxiosError(err)
+        ? (err.response?.data as { message?: string } | undefined)?.message
+        : undefined;
+      setPromoMessage(message || "Mã giảm giá không hợp lệ hoặc đã hết hạn.");
       sessionStorage.removeItem("selectedPromo");
     }
   };
@@ -186,7 +310,9 @@ const CartPage = () => {
   };
 
   const selectedCartItems = useMemo(() => {
-    return cart?.items.filter(item => selectedItems.includes(item.id)) || [];
+    return (
+      cart?.items.filter((item) => selectedItems.includes(item.id)) || []
+    );
   }, [cart?.items, selectedItems]);
 
   const totalPrice = useMemo(() => {
@@ -203,216 +329,379 @@ const CartPage = () => {
   const totalAfterDiscount = totalPrice - discountAmount;
 
   return (
-    <div className="min-h-screen bg-[#F5F5F5] px-4 py-6 md:px-8 lg:px-12">
-      <div className="max-w-7xl mx-auto">
-        <h1 className="text-2xl md:text-3xl font-black uppercase mb-6 text-gray-900 tracking-tight">Giỏ Hàng</h1>
+    <div className="min-h-screen bg-[#FAF9F6] pb-16 text-neutral-900">
+      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 md:py-10 lg:px-10">
+        {/* Back Link + Page Heading */}
+        <div className="mb-7 space-y-3">
+          <button
+            type="button"
+            onClick={() => navigate("/products")}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-neutral-600 transition hover:text-black"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>Tiếp tục mua sắm</span>
+          </button>
+
+          <div className="flex flex-wrap items-baseline gap-3">
+            <h1 className="font-serif text-3xl font-semibold uppercase tracking-tight text-neutral-950 sm:text-4xl">
+              GIỎ HÀNG
+            </h1>
+            {cart && (
+              <span className="text-xs font-medium uppercase tracking-[0.12em] text-neutral-500">
+                ({String(cart.items.length).padStart(2, "0")} SẢN PHẨM)
+              </span>
+            )}
+          </div>
+        </div>
 
         {loading ? (
-          <div className="flex flex-col items-center justify-center py-20">
-            <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-black mb-4"></div>
-            <p className="text-sm text-gray-500">Đang tải sản phẩm...</p>
+          <div className="flex flex-col items-center justify-center py-24">
+            <div className="mb-4 h-9 w-9 animate-spin rounded-full border-2 border-neutral-300 border-t-neutral-950" />
+            <p className="text-xs font-medium uppercase tracking-widest text-neutral-500">
+              Đang tải giỏ hàng...
+            </p>
           </div>
         ) : !cart || cart.items.length === 0 ? (
-          <div className="bg-white p-8 md:p-12 text-center rounded-2xl shadow-sm border border-gray-100">
-            <p className="text-gray-500 mb-6">Giỏ hàng trống. Hãy mua sắm thêm sản phẩm phong cách mới!</p>
-            <button onClick={() => navigate("/home")} className="px-6 py-3 bg-black text-white text-sm font-bold uppercase tracking-widest rounded-xl hover:bg-gray-800 transition-all">
-              Khám phá ngay
+          <div className="rounded-2xl border border-neutral-200 bg-white px-6 py-16 text-center shadow-2xs">
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-[#FAF9F6] text-neutral-500">
+              <ShoppingBag className="h-5 w-5" />
+            </div>
+            <p className="text-sm text-neutral-600">
+              Giỏ hàng của bạn hiện đang trống. Hãy khám phá thêm những thiết kế
+              mới từ H&amp;Q Store.
+            </p>
+            <button
+              type="button"
+              onClick={() => navigate("/products")}
+              className="mt-6 inline-flex items-center gap-2 rounded-full bg-neutral-950 px-7 py-3 text-xs font-semibold uppercase tracking-[0.12em] text-white transition hover:bg-neutral-800"
+            >
+              <span>Khám phá ngay</span>
+              <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>
         ) : (
-          // CẤU TRÚC GRID CO GIÃN ĐA THIẾT BỊ (1 cột trên mobile, 3 cột trên PC)
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-            
-            {/* Táp bên trái: Chi tiết danh sách sản phẩm */}
-            <div className="lg:col-span-2 space-y-4">
-              {/* Checkbox chọn tất cả */}
-              <div className="flex items-center justify-between p-4 bg-white rounded-xl border border-gray-100 shadow-xs">
-                <div className="flex items-center gap-3">
+          <div className="grid grid-cols-1 items-start gap-7 lg:grid-cols-12">
+            {/* Left Column: Cart Items */}
+            <div className="space-y-4 lg:col-span-8">
+              {/* Select All & Bulk Delete Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 pb-3.5">
+                <label className="inline-flex cursor-pointer items-center gap-2.5">
                   <input
                     type="checkbox"
-                    checked={selectedItems.length === cart.items.length}
+                    checked={
+                      cart.items.length > 0 &&
+                      selectedItems.length === cart.items.length
+                    }
                     onChange={toggleSelectAll}
-                    className="w-4 h-4 cursor-pointer accent-black rounded"
+                    className="h-4 w-4 cursor-pointer rounded accent-neutral-950"
                   />
-                  <span className="text-sm md:text-base font-bold text-gray-800">
-                    Chọn tất cả ({selectedItems.length}/{cart.items.length})
+                  <span className="text-xs font-bold uppercase tracking-[0.08em] text-neutral-900">
+                    CHỌN TẤT CẢ ({String(selectedItems.length).padStart(2, "0")}
+                    /{String(cart.items.length).padStart(2, "0")})
                   </span>
-                </div>
+                </label>
+
+                <button
+                  type="button"
+                  onClick={handleRemoveSelected}
+                  disabled={selectedItems.length === 0}
+                  className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-neutral-500 transition hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>XÓA CÁC MỤC ĐÃ CHỌN</span>
+                </button>
               </div>
 
-              {/* Lặp sản phẩm bọc Responsive Flexbox */}
-              {cart.items.map(item => (
-                <div
-                  key={item.id}
-                  onClick={() => navigate(`/products/${item.productId}`, { state: { from: "cart" } })}
-                  className="flex flex-col sm:flex-row items-start sm:items-center justify-between bg-white border border-gray-100 p-4 rounded-xl hover:shadow-md transition duration-300 gap-4 cursor-pointer relative group"
-                >
-                  {/* Nhóm Checkbox + Ảnh + Thông tin chữ */}
-                  <div className="flex items-center gap-3 md:gap-4 w-full sm:flex-1">
-                    <input
-                      type="checkbox"
-                      checked={selectedItems.includes(item.id)}
-                      onClick={(e) => e.stopPropagation()}
-                      onChange={() => toggleSelectItem(item.id)}
-                      className="w-4 h-4 cursor-pointer accent-black shrink-0"
-                    />
-                    <img
-                      src={getSafeProductImage(item.image)}
-                      onError={handleProductImageError}
-                      alt={item.productName}
-                      className="w-20 h-24 md:w-24 md:h-28 object-cover rounded-lg border border-gray-100 shrink-0 shadow-xs"
-                    />
-                    <div className="flex-1 min-w-0">
-                      <h2 className="font-bold text-sm md:text-base text-gray-900 mb-1 line-clamp-2 pr-4">
-                        {item.productName}
-                      </h2>
-                      {item.stockQuantity !== undefined && item.stockQuantity <= 0 && (
-                        <p className="text-[10px] font-bold text-red-500 uppercase mb-1">
-                          ⚠️ Sản phẩm này vừa hết hàng
-                        </p>
-                      )}
-                      {item.stockQuantity !== undefined && item.stockQuantity > 0 && item.quantity > item.stockQuantity && (
-                        <p className="text-[10px] font-bold text-orange-500 uppercase mb-1">
-                          ⚠️ Chỉ còn {item.stockQuantity} sản phẩm trong kho
-                        </p>
-                      )}
-                      <p className="text-xs md:text-sm text-gray-500 font-medium space-x-2">
-                        <span>Size: <b className="text-gray-800">{item.size}</b></span> 
-                        <span>|</span> 
-                        <span>Màu: <b className="text-gray-800">{item.color}</b></span>
-                      </p>
-                      {/* Giá tiền ẩn trên PC - hiện trên Mobile */}
-                      <p className="text-sm font-bold text-red-500 mt-1 block sm:hidden">
-                        {item.price.toLocaleString()}đ
-                      </p>
-                    </div>
-                  </div>
+              {/* Cart Items List */}
+              <div className="space-y-3.5">
+                {cart.items.map((item) => {
+                  const isLowStock =
+                    item.stockQuantity !== undefined &&
+                    item.stockQuantity > 0 &&
+                    item.stockQuantity <= 20;
+                  const isSaved = wishlistIds.includes(item.variantId);
 
-                  {/* Nhóm Bộ điều khiển số lượng + Tổng tiền */}
-                  <div className="flex items-center justify-between w-full sm:w-auto mt-2 sm:mt-0 sm:gap-8 border-t border-gray-50 sm:border-t-0 pt-3 sm:pt-0">
-                    {/* Giá gốc hiển thị trên PC */}
-                    <p className="text-base font-semibold text-gray-900 hidden sm:block w-24 text-right">
-                      {item.price.toLocaleString()}đ
-                    </p>
-                    
-                    {/* Thanh cộng trừ số lượng */}
-                    <div className="flex items-center gap-1 border border-gray-200 rounded-lg p-1 bg-gray-50">
-                      <button
-                        className="w-7 h-7 bg-white rounded border border-gray-200 flex items-center justify-center font-bold text-gray-600 hover:bg-gray-100 transition active:scale-90"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (item.quantity === 1) handleRemove(item.id);
-                          else handleQuantity(item.id, item.quantity - 1);
-                        }}
-                      >
-                        −
-                      </button>
-                      <span className="w-8 text-center text-sm font-bold text-gray-800">{item.quantity}</span>
-                      <button
-                        className="w-7 h-7 bg-white rounded border border-gray-200 flex items-center justify-center font-bold text-gray-600 hover:bg-gray-100 transition active:scale-90"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleQuantity(item.id, item.quantity + 1);
-                        }}
-                      >
-                        +
-                      </button>
-                    </div>
+                  return (
+                    <article
+                      key={item.id}
+                      onClick={() =>
+                        navigate(`/products/${item.productId}`, {
+                          state: { from: "cart" },
+                        })
+                      }
+                      className="group flex cursor-pointer flex-col justify-between gap-4 rounded-2xl border border-neutral-200/90 bg-white p-4 shadow-2xs transition hover:shadow-md sm:flex-row sm:items-center sm:p-5"
+                    >
+                      <div className="flex w-full items-start gap-3.5 sm:flex-1 sm:items-center sm:gap-4">
+                        <input
+                          type="checkbox"
+                          checked={selectedItems.includes(item.id)}
+                          onClick={(event) => event.stopPropagation()}
+                          onChange={() => toggleSelectItem(item.id)}
+                          aria-label={`Chọn ${item.productName}`}
+                          className="mt-1 h-4 w-4 shrink-0 cursor-pointer rounded accent-neutral-950 sm:mt-0"
+                        />
 
-                    {/* Tổng tiền cụ thể của item đó */}
-                    <div className="text-right flex sm:flex-col items-center sm:items-end gap-3 sm:gap-1">
-                      <p className="font-bold text-base text-red-500">
-                        {item.total.toLocaleString()}đ
-                      </p>
-                      <button
-                        className="text-xs font-bold text-gray-400 hover:text-red-500 hover:underline transition"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleRemove(item.id);
-                        }}
-                      >
-                        Xóa
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ))}
+                        <div className="h-28 w-22 shrink-0 overflow-hidden rounded-xl border border-neutral-100 bg-[#F3F2EE]">
+                          <img
+                            src={getSafeProductImage(item.image)}
+                            onError={handleProductImageError}
+                            alt={item.productName}
+                            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                          />
+                        </div>
+
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-neutral-400">
+                            H&amp;Q ATELIER •{" "}
+                            {isLowStock ? "SẢN PHẨM GIỚI HẠN" : "BST ĐƯƠNG ĐẠI"}
+                          </p>
+
+                          <h2 className="truncate text-sm font-bold uppercase tracking-tight text-neutral-950 sm:text-base">
+                            {item.productName}
+                          </h2>
+
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-neutral-600">
+                            <span>
+                              Màu:{" "}
+                              <strong className="font-semibold text-neutral-900">
+                                {item.color}
+                              </strong>
+                            </span>
+                            <span>
+                              Kích cỡ:{" "}
+                              <strong className="font-semibold text-neutral-900">
+                                {item.size}
+                              </strong>
+                            </span>
+                          </div>
+
+                          {item.stockQuantity !== undefined &&
+                            item.stockQuantity <= 0 && (
+                              <p className="inline-block rounded-md bg-red-50 px-2.5 py-1 text-[11px] font-semibold text-red-600">
+                                Sản phẩm này vừa hết hàng
+                              </p>
+                            )}
+
+                          {item.stockQuantity !== undefined &&
+                            item.stockQuantity > 0 &&
+                            item.quantity > item.stockQuantity && (
+                              <p className="inline-block rounded-md bg-orange-50 px-2.5 py-1 text-[11px] font-semibold text-orange-700">
+                                Chỉ còn {item.stockQuantity} sản phẩm trong kho
+                              </p>
+                            )}
+
+                          {isLowStock &&
+                            item.quantity <= (item.stockQuantity ?? 0) && (
+                              <p className="inline-block rounded-md bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-800">
+                                Chỉ còn {item.stockQuantity} sản phẩm cuối cùng
+                                trong kho
+                              </p>
+                            )}
+
+                          <div className="flex flex-wrap items-center gap-4 pt-1.5 text-[11px] font-medium text-neutral-500">
+                            <button
+                              type="button"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                handleSaveToWishlist(item.variantId);
+                              }}
+                              className="inline-flex items-center gap-1 transition hover:text-neutral-950"
+                            >
+                              <Heart
+                                className={`h-3.5 w-3.5 ${
+                                  isSaved ? "fill-red-500 text-red-500" : ""
+                                }`}
+                              />
+                              <span>
+                                {isSaved
+                                  ? "Đã lưu yêu thích"
+                                  : "Lưu vào yêu thích"}
+                              </span>
+                            </button>
+
+                            <span className="text-neutral-300">|</span>
+
+                            <button
+                              type="button"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                handleRemove(item.id);
+                              }}
+                              className="inline-flex items-center gap-1 transition hover:text-red-600"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>Xóa</span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Quantity Stepper & Line Total */}
+                      <div className="flex w-full items-center justify-between gap-5 border-t border-neutral-100 pt-3 sm:w-auto sm:justify-end sm:border-t-0 sm:pt-0">
+                        <div className="inline-flex items-center rounded-xl border border-neutral-200 bg-white px-1 py-0.5">
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              if (item.quantity === 1) handleRemove(item.id);
+                              else handleQuantity(item.id, item.quantity - 1);
+                            }}
+                            aria-label="Giảm số lượng"
+                            className="flex h-8 w-8 items-center justify-center rounded-lg text-neutral-600 transition hover:bg-neutral-100 hover:text-black"
+                          >
+                            <Minus className="h-3.5 w-3.5" />
+                          </button>
+
+                          <span className="w-8 text-center text-xs font-bold text-neutral-950">
+                            {item.quantity}
+                          </span>
+
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              handleQuantity(item.id, item.quantity + 1);
+                            }}
+                            aria-label="Tăng số lượng"
+                            className="flex h-8 w-8 items-center justify-center rounded-lg text-neutral-600 transition hover:bg-neutral-100 hover:text-black"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+
+                        <div className="min-w-24 text-right">
+                          <p className="text-xs text-neutral-400">
+                            {item.price.toLocaleString("vi-VN")}đ
+                          </p>
+                          <p className="text-base font-bold tracking-tight text-neutral-950">
+                            {item.total.toLocaleString("vi-VN")}đ
+                          </p>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
             </div>
 
-            {/* Táp bên phải: Khung tổng kết hóa đơn thanh toán (Sticky ghim theo màn hình) */}
-            <div className="lg:col-span-1">
-              <div className="bg-white border border-gray-100 p-5 md:p-6 rounded-xl shadow-sm space-y-6 sticky top-6">
-                <h2 className="text-lg md:text-xl font-black uppercase text-gray-900 border-b pb-3">Tóm Tắt Đơn Hàng</h2>
+            {/* Right Column: Order Summary */}
+            <aside className="lg:col-span-4">
+              <div className="sticky top-6 space-y-5 rounded-2xl border border-neutral-200/90 bg-white p-6 shadow-xs">
+                <div>
+                  <h2 className="text-lg font-extrabold uppercase tracking-tight text-neutral-950">
+                    TÓM TẮT ĐƠN HÀNG
+                  </h2>
+                  <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-neutral-400">
+                    H&amp;Q EXCLUSIVE CHECKOUT
+                  </p>
+                </div>
 
-                {/* Khung Voucher xử lý mượt mà trên Mobile */}
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <label className="text-sm font-bold text-gray-700">Mã Giảm Giá</label>
+                {/* Promo Code Box */}
+                <div className="space-y-2.5 border-y border-neutral-100 py-4">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-neutral-700">
+                      <Ticket className="h-3.5 w-3.5" />
+                      <span>Mã giảm giá:</span>
+                    </span>
                     <button
+                      type="button"
                       onClick={() => setShowPromoModal(true)}
-                      className="text-xs font-bold text-blue-600 hover:text-blue-800 underline"
+                      className="inline-flex items-center gap-1 font-semibold text-neutral-700 transition hover:text-black"
                     >
-                      Chọn từ danh sách
+                      <span>Chọn từ danh sách</span>
+                      <ChevronDown className="h-3.5 w-3.5" />
                     </button>
                   </div>
-                  <div className="flex gap-2">
+
+                  <div className="flex items-center rounded-xl border border-neutral-200 bg-[#FAF9F6] p-1 focus-within:border-neutral-950 focus-within:bg-white">
                     <input
                       type="text"
                       value={promoCode}
-                      onChange={e => setPromoCode(e.target.value)}
+                      onChange={(event) => setPromoCode(event.target.value)}
                       placeholder="Nhập mã ưu đãi..."
-                      className="flex-1 text-sm px-3 py-2 border border-gray-300 rounded-lg outline-none focus:border-black transition"
+                      className="w-full bg-transparent px-3 py-1.5 text-xs font-medium text-neutral-900 outline-none placeholder:text-neutral-400"
                     />
                     <button
+                      type="button"
                       onClick={handleApplyPromo}
                       disabled={isApplyingPromo}
-                      className="text-xs font-bold px-4 bg-black text-white uppercase tracking-wider rounded-lg hover:bg-gray-800 transition disabled:opacity-50"
+                      className="shrink-0 rounded-lg bg-neutral-950 px-3.5 py-2 text-[11px] font-bold uppercase tracking-wider text-white transition hover:bg-neutral-800 disabled:opacity-50"
                     >
-                      Áp Dụng
+                      {isApplyingPromo ? "..." : "ÁP DỤNG"}
                     </button>
                   </div>
-                  
-                  {/* Alert mã giảm giá thành công */}
+
                   {promoResult && (
-                    <div className="text-xs bg-green-50 border border-green-100 p-3 rounded-lg text-green-800 flex items-center justify-between gap-2 animate-fade-in">
-                      <div>
-                        <p className="font-bold text-green-700">Đã áp dụng: {promoResult.code}</p>
-                        <p className="text-gray-600 mt-0.5">{promoResult.description}</p>
-                      </div>
-                      <button onClick={clearPromo} className="text-xs font-bold text-red-500 hover:underline shrink-0">
-                        Xóa
+                    <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-800">
+                      <span className="font-medium">
+                        ✓ Đã áp dụng: <strong>{promoResult.code}</strong>
+                        {discountAmount > 0
+                          ? ` (-${discountAmount.toLocaleString("vi-VN")}đ)`
+                          : ""}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={clearPromo}
+                        aria-label="Gỡ mã giảm giá"
+                        className="rounded p-0.5 text-emerald-700 transition hover:bg-emerald-100"
+                      >
+                        <X className="h-3.5 w-3.5" />
                       </button>
                     </div>
                   )}
+
                   {promoMessage && !promoResult && (
-                    <p className="text-xs font-medium text-orange-600 bg-orange-50 p-2 rounded-md">{promoMessage}</p>
+                    <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-700">
+                      {promoMessage}
+                    </p>
                   )}
                 </div>
 
-                {/* Khung tính toán hiển thị hóa đơn */}
-                <div className="space-y-3 pt-2 border-t border-gray-50 text-sm font-medium text-gray-600">
-                  <div className="flex justify-between">
-                    <span>Tạm tính</span>
-                    <span className="text-gray-900 font-bold">{totalPrice.toLocaleString()}đ</span>
+                {/* Summary Calculations */}
+                <div className="space-y-2.5 text-xs text-neutral-600">
+                  <div className="flex items-center justify-between">
+                    <span>
+                      Tạm tính (
+                      {String(selectedCartItems.length).padStart(2, "0")} sản
+                      phẩm)
+                    </span>
+                    <span className="font-semibold text-neutral-950">
+                      {totalPrice.toLocaleString("vi-VN")}đ
+                    </span>
                   </div>
-                  {discountAmount > 0 && (
-                    <div className="flex justify-between text-green-600">
-                      <span>Giảm giá voucher</span>
-                      <span className="font-bold">-{discountAmount.toLocaleString()}đ</span>
+
+                  <div className="flex items-center justify-between">
+                    <span>Phí vận chuyển tiêu chuẩn</span>
+                    <span className="font-semibold text-emerald-700">
+                      Miễn phí
+                    </span>
+                  </div>
+
+                  {discountAmount > 0 && promoResult && (
+                    <div className="flex items-center justify-between text-emerald-700">
+                      <span className="inline-flex items-center gap-1">
+                        <Tag className="h-3 w-3" />
+                        <span>Ưu đãi ({promoResult.code})</span>
+                      </span>
+                      <span className="font-semibold">
+                        -{discountAmount.toLocaleString("vi-VN")}đ
+                      </span>
                     </div>
                   )}
-                  <div className="flex justify-between">
-                    <span>Phí giao hàng</span>
-                    <span className="text-green-600 font-bold">Miễn phí</span>
-                  </div>
-                  <div className="border-t border-gray-100 pt-3 flex justify-between items-end">
-                    <span className="font-bold text-gray-900 text-base">Tổng cộng</span>
-                    <span className="font-black text-xl text-red-500">{totalAfterDiscount.toLocaleString()}đ</span>
-                  </div>
                 </div>
 
-                {/* Nút bấm hành động chốt thanh toán */}
+                <div className="flex items-baseline justify-between border-t border-neutral-200 pt-4">
+                  <span className="text-sm font-extrabold uppercase tracking-wide text-neutral-950">
+                    TỔNG CỘNG
+                  </span>
+                  <span className="text-2xl font-extrabold tracking-tight text-neutral-950">
+                    {totalAfterDiscount.toLocaleString("vi-VN")}đ
+                  </span>
+                </div>
+
+                {/* Checkout Button */}
                 <button
+                  type="button"
                   disabled={selectedItems.length === 0}
                   onClick={() => {
                     if (selectedItems.length === 0) return;
@@ -420,17 +709,52 @@ const CartPage = () => {
                       state: {
                         items: selectedCartItems,
                         promo: promoResult,
-                        total: totalPrice
-                      }
+                        total: totalPrice,
+                      },
                     });
                   }}
-                  className="w-full bg-black text-white py-3.5 rounded-xl font-bold text-sm uppercase tracking-widest hover:bg-gray-800 transition active:scale-98 disabled:bg-gray-300 disabled:opacity-70 disabled:cursor-not-allowed shadow-sm"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-neutral-950 py-3.5 text-xs font-bold uppercase tracking-[0.12em] text-white transition hover:bg-neutral-800 disabled:cursor-not-allowed disabled:bg-neutral-300 disabled:text-neutral-500"
                 >
-                  {selectedItems.length === 0 ? "Chọn sản phẩm thanh toán" : `Tiến hành thanh toán (${selectedItems.length})`}
+                  <span>
+                    {selectedItems.length === 0
+                      ? "CHỌN SẢN PHẨM THANH TOÁN"
+                      : "TIẾN HÀNH THANH TOÁN"}
+                  </span>
+                  {selectedItems.length > 0 && (
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  )}
                 </button>
-              </div>
-            </div>
 
+                {/* Gift Wrap & Service Guarantees */}
+                <div className="space-y-3 border-t border-neutral-100 pt-4 text-[11px] text-neutral-500">
+                  <label className="flex cursor-pointer items-center gap-2 text-neutral-700">
+                    <input
+                      type="checkbox"
+                      checked={giftWrap}
+                      onChange={(event) => setGiftWrap(event.target.checked)}
+                      className="h-3.5 w-3.5 rounded accent-neutral-950"
+                    />
+                    <Gift className="h-3.5 w-3.5 text-neutral-600" />
+                    <span>Thêm hộp quà tặng H&amp;Q Atelier (Miễn phí)</span>
+                  </label>
+
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-neutral-500">
+                    <span className="inline-flex items-center gap-1">
+                      <Zap className="h-3 w-3" />
+                      Giao hỏa tốc 24h
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <RefreshCw className="h-3 w-3" />
+                      Đổi trả 7 ngày tận nơi
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <ShieldCheck className="h-3 w-3" />
+                      Thanh toán bảo mật
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </aside>
           </div>
         )}
 

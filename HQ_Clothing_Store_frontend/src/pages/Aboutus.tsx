@@ -1,86 +1,380 @@
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import {
+  ArrowRight,
+  Clock,
+  ExternalLink,
+  Leaf,
+  MapPin,
+  Navigation,
+  Phone,
+  Scissors,
+  Users,
+  X,
+} from "lucide-react";
+import {
+  HQ_STORE_LOCATIONS,
+  type StoreLocation,
+  getAppleMapsDirectionsUrl,
+  getGoogleMapsDirectionsUrl,
+  getStoreDirectionsUrl,
+  getStoreMapEmbedUrl,
+  getStoreMapViewUrl,
+} from "../utils/storeDirections";
+import { handleProductImageError } from "../utils/imageFallback";
+
+const PHILOSOPHY_PILLARS = [
+  {
+    code: "01 / TRIẾT LÝ THIẾT KẾ",
+    description:
+      "Ít hơn nhưng tốt hơn. Chú trọng cấu trúc phom dáng, tối giản và tính ứng dụng dài lâu.",
+    icon: Scissors,
+  },
+  {
+    code: "02 / SẢN PHẨM BỀN VỮNG",
+    description:
+      "100% chất liệu tự nhiên, linen, wool-like và cotton cao cấp qua kiểm định nghiêm ngặt.",
+    icon: Leaf,
+  },
+  {
+    code: "03 / TRẢI NGHIỆM ĐỘC QUYỀN",
+    description:
+      "Tư vấn phong cách cá nhân (Personal Styling), sửa đồ miễn phí & giao hàng nhanh 2H.",
+    icon: Users,
+  },
+];
 
 const AboutUsPage = () => {
-    const navigate = useNavigate();
+  const navigate = useNavigate();
+  const [selectedMapStore, setSelectedMapStore] =
+    useState<StoreLocation | null>(null);
+
+  const scrollToPhilosophy = () => {
+    const el = document.getElementById("brand-philosophy");
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
+
   return (
-    <div className="bg-[#F5F5F5] min-h-screen px-6 py-10">
-      <div className="max-w-6xl mx-auto">
+    <div className="bg-[#FAF9F6] text-neutral-900">
+      {/* Editorial Brand Hero */}
+      <section className="mx-auto max-w-7xl px-4 py-10 sm:px-6 md:py-14 lg:px-10">
+        <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
+          {/* Left Story Column */}
+          <div className="space-y-6 lg:col-span-6">
+            <div className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-neutral-600">
+              <span className="h-1.5 w-1.5 rounded-full bg-neutral-900" />
+              <span>GIỚI THIỆU / TRIẾT LÝ THƯƠNG HIỆU</span>
+            </div>
 
-        {/* Header */}
-        <div className="text-center mb-12">
-          <h1 className="text-3xl font-bold mb-4">Ghé Thăm Cửa Hàng</h1>
-          <p className="text-gray-600 max-w-2xl mx-auto">
-            Trải nghiệm triết lý “Ít hơn nhưng tốt hơn” trong không gian cửa hàng thực tế,
-            nơi dịch vụ và trải nghiệm mua sắm được kết hợp hài hòa.
-          </p>
-        </div>
+            <h1 className="font-serif text-4xl font-semibold uppercase leading-[1.08] tracking-tight text-neutral-950 sm:text-5xl">
+              <span className="block">H&amp;Q STORE</span>
+              <span className="block">BEYOND MINIMALISM.</span>
+              <span className="block">TINH GIẢN • VƯỢT THỜI GIAN</span>
+            </h1>
 
-        {/* Section Stores */}
-        <div className="grid lg:grid-cols-2 gap-10 items-center mb-12">
-          <div>
-            <h2 className="text-xl font-bold mb-4">Hệ Thống Cửa Hàng</h2>
-            <p className="text-gray-600 mb-3">
-              Khám phá không gian mua sắm được thiết kế tinh tế, mang lại trải nghiệm gần gũi
-              và tập trung vào chất lượng sản phẩm.
+            <p className="max-w-xl text-base leading-relaxed text-neutral-700 sm:text-lg">
+              Cốt lõi của H&amp;Q là tư duy thiết kế tinh gọn, tập trung vào cấu
+              trúc phom dáng, tính bền vững và trải nghiệm thực tế.
             </p>
-            <p className="text-gray-600">
-              Hỗ trợ nhận hàng tại cửa hàng, giao hàng trong ngày và dịch vụ mua sắm cá nhân hóa.
+
+            <p className="max-w-xl text-sm leading-relaxed text-neutral-600">
+              Khởi đầu từ Hà Nội, chúng tôi kiến tạo một ngôn ngữ thời trang
+              đương đại, loại bỏ những chi tiết rườm rà để tôn vinh chất liệu
+              cao cấp và tay nghề thủ công bản địa. Mỗi sản phẩm là sự kết hợp
+              giữa sự phóng khoáng và chuẩn mực may đo.
             </p>
+
+            <div className="flex flex-wrap gap-x-5 gap-y-2 pt-1 font-mono text-[11px] uppercase tracking-[0.14em] text-neutral-600">
+              <span>[ EST. 2020 ]</span>
+              <span>[ 10+ CHI NHÁNH ]</span>
+              <span>[ 100% PREMIUM FABRICS ]</span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-4 pt-2">
+              <button
+                type="button"
+                onClick={() => navigate("/products")}
+                className="inline-flex items-center gap-2.5 rounded-full bg-neutral-950 px-6 py-3 text-xs font-semibold uppercase tracking-[0.14em] text-white transition hover:bg-neutral-800"
+              >
+                <span>XEM BỘ SƯU TẬP</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={scrollToPhilosophy}
+                className="inline-flex items-center gap-2 px-2 py-2.5 text-sm font-medium text-neutral-800 transition hover:text-black"
+              >
+                <span>Khám phá câu chuyện</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
 
-          <img
-            src="https://images.unsplash.com/photo-1555529669-e69e7aa0ba9a"
-            alt="store"
-            className="rounded-xl w-full h-75 object-cover"
-          />
+          {/* Right Layered Showroom Visual */}
+          <div className="lg:col-span-6">
+            <div className="relative mx-auto max-w-xl pb-6 pr-4 sm:pr-10">
+              <div className="w-[88%] overflow-hidden rounded-2xl bg-neutral-200 shadow-lg">
+                <img
+                  src="/design-1.jpg"
+                  alt="H&Q Store Lookbook trong không gian showroom"
+                  onError={handleProductImageError}
+                  className="aspect-[4/4.2] w-full object-cover"
+                />
+              </div>
+
+              {/* Top Floating Card */}
+              <div className="absolute right-0 top-5 w-40 rounded-xl border border-black/5 bg-white p-2 shadow-xl sm:w-52">
+                <div className="overflow-hidden rounded-lg bg-neutral-100">
+                  <img
+                    src="/design-2.jpg"
+                    alt="Chi tiết chất liệu thủ công Atelier H&Q"
+                    onError={handleProductImageError}
+                    className="aspect-[4/3] w-full object-cover"
+                  />
+                </div>
+                <p className="mt-2 px-1 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-neutral-700">
+                  ATELIER / HANDCRAFT
+                </p>
+              </div>
+
+              {/* Bottom Floating Card */}
+              <div className="absolute bottom-0 right-0 w-52 rounded-xl border border-black/5 bg-white p-2 shadow-xl sm:w-64">
+                <div className="overflow-hidden rounded-lg bg-neutral-100">
+                  <img
+                    src="/design-4.jpg"
+                    alt="H&Q Flagship 120 Phố Huế, Hà Nội"
+                    onError={handleProductImageError}
+                    className="aspect-[16/9] w-full object-cover"
+                  />
+                </div>
+                <p className="mt-2 px-1 font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-neutral-700">
+                  H&amp;Q FLAGSHIP • 120 PHỐ HUẾ, HÀ NỘI
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Three-Column Philosophy Strip */}
+      <section
+        id="brand-philosophy"
+        className="border-y border-neutral-200 bg-white py-8 md:py-10"
+      >
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-10">
+          <div className="grid grid-cols-1 divide-y divide-neutral-200 md:grid-cols-3 md:divide-x md:divide-y-0">
+            {PHILOSOPHY_PILLARS.map((pillar, index) => {
+              const Icon = pillar.icon;
+              return (
+                <div
+                  key={pillar.code}
+                  className={`flex items-start gap-4 py-5 md:py-1 ${
+                    index === 0
+                      ? "md:pr-8"
+                      : index === 1
+                        ? "md:px-8"
+                        : "md:pl-8"
+                  }`}
+                >
+                  <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-neutral-200 bg-[#FAF9F6] text-neutral-800">
+                    <Icon className="h-4 w-4" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <h2 className="text-xs font-bold uppercase tracking-[0.12em] text-neutral-900">
+                      {pillar.code}
+                    </h2>
+                    <p className="text-xs leading-relaxed text-neutral-600">
+                      {pillar.description}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* Store System & Interactive Map / Directions */}
+      <section
+        id="store-system"
+        className="mx-auto max-w-7xl px-4 py-10 sm:px-6 md:py-14 lg:px-10"
+      >
+        <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+          <div>
+            <h2 className="text-2xl font-bold uppercase tracking-tight text-neutral-950 sm:text-3xl">
+              HỆ THỐNG CỬA HÀNG
+            </h2>
+            <p className="mt-1.5 text-sm text-neutral-600">
+              Ghé thăm không gian mua sắm trải nghiệm thực tế của H&amp;Q Store
+              • Nhấn &ldquo;CHỈ ĐƯỜNG&rdquo; để mở Google Maps
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate("/contact")}
+            className="self-start rounded-full border border-neutral-300 bg-white px-4 py-2 text-xs font-medium text-neutral-800 transition hover:border-neutral-900 hover:text-black sm:self-auto"
+          >
+            Đặt lịch tư vấn tại Store →
+          </button>
         </div>
 
-        {/* Gallery */}
-        <div className="grid md:grid-cols-3 gap-6 mb-12">
-          {[
-            "https://images.unsplash.com/photo-1441986300917-64674bd600d8",
-            "https://images.unsplash.com/photo-1523381210434-271e8be1f52b",
-            "https://images.unsplash.com/photo-1555529669-e69e7aa0ba9a",
-            "https://images.unsplash.com/photo-1523381210434-271e8be1f52b",
-            "https://images.unsplash.com/photo-1512436991641-6745cdb1723f",
-            "https://images.unsplash.com/photo-1526178613552-2b45c6c302f0",
-          ].map((img, index) => (
-            <div key={index}>
-              <img
-                src={img}
-                alt="store"
-                className="rounded-xl h-48 w-full object-cover"
-              />
-              <p className="text-sm text-gray-500 mt-2">
-                Cửa hàng #{index + 1}
-              </p>
-            </div>
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+          {HQ_STORE_LOCATIONS.map((store) => (
+            <article
+              key={store.id}
+              className="flex flex-col gap-3.5 rounded-2xl border border-neutral-200/90 bg-white p-3.5 shadow-sm transition hover:shadow-md sm:flex-row"
+            >
+              <div className="h-44 w-full shrink-0 overflow-hidden rounded-xl bg-neutral-100 sm:h-auto sm:w-28 md:w-32">
+                <img
+                  src={store.image}
+                  alt={store.name}
+                  onError={(event) => {
+                    if (
+                      event.currentTarget.dataset.storeFallback !== "applied"
+                    ) {
+                      event.currentTarget.dataset.storeFallback = "applied";
+                      event.currentTarget.src = store.fallbackImage;
+                      return;
+                    }
+                    handleProductImageError(event);
+                  }}
+                  className="h-full w-full object-cover"
+                />
+              </div>
+
+              <div className="flex min-w-0 flex-1 flex-col justify-between gap-3">
+                <div className="space-y-1.5">
+                  <h3 className="text-sm font-bold uppercase tracking-wide text-neutral-950">
+                    {store.name}
+                  </h3>
+                  <p className="text-xs leading-relaxed text-neutral-600">
+                    {store.category} — {store.address}
+                  </p>
+                  <p className="text-[11px] text-neutral-500">
+                    Hotline: {store.hotline} • Giờ mở cửa: {store.hours}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <a
+                    href={getStoreDirectionsUrl(store)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-neutral-950 px-3.5 py-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-white transition hover:bg-neutral-800"
+                    title="Tự động mở ứng dụng bản đồ trên điện thoại hoặc tab Google Maps mới trên máy tính"
+                  >
+                    <MapPin className="h-3 w-3" />
+                    <span>CHỈ ĐƯỜNG (MAPS)</span>
+                    <ArrowRight className="h-3 w-3" />
+                  </a>
+
+                  <button
+                    type="button"
+                    onClick={() => setSelectedMapStore(store)}
+                    className="inline-flex items-center gap-1 rounded-full border border-neutral-300 bg-white px-3 py-2 text-[11px] font-medium text-neutral-800 transition hover:border-neutral-900 hover:text-black"
+                  >
+                    <span>Xem bản đồ</span>
+                  </button>
+                </div>
+              </div>
+            </article>
           ))}
         </div>
+      </section>
 
-        {/* Appointment */}
-        <div className="grid lg:grid-cols-2 gap-10 items-center">
-          <img
-            src="https://images.unsplash.com/photo-1489987707025-afc232f7ea0f"
-            alt="appointment"
-            className="rounded-xl w-full h-75 object-cover"
-          />
+      {/* Visual Map Preview Modal */}
+      {selectedMapStore && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+          onClick={() => setSelectedMapStore(null)}
+        >
+          <div
+            className="w-full max-w-3xl overflow-hidden rounded-2xl bg-white shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-neutral-200 px-6 py-4">
+              <div>
+                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-neutral-500">
+                  {selectedMapStore.category} • H&amp;Q STORE
+                </p>
+                <h3 className="mt-0.5 text-lg font-bold text-neutral-950">
+                  {selectedMapStore.name}
+                </h3>
+                <p className="mt-1 flex items-center gap-1.5 text-xs text-neutral-600">
+                  <MapPin className="h-3.5 w-3.5 shrink-0 text-neutral-800" />
+                  <span>{selectedMapStore.address}</span>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedMapStore(null)}
+                aria-label="Đóng bản đồ"
+                className="rounded-full p-2 text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-900"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
 
-          <div>
-            
-            <p className="text-gray-600 mb-6">
-              Trải nghiệm dịch vụ mua sắm cá nhân hóa trong không gian thân thiện,
-              phù hợp với phong cách và nhu cầu của bạn, cả trực tiếp tại cửa hàng hoặc online.
-            </p>
+            <div className="relative h-72 w-full bg-neutral-100 sm:h-96">
+              <iframe
+                title={`Bản đồ ${selectedMapStore.name}`}
+                src={getStoreMapEmbedUrl(selectedMapStore)}
+                className="h-full w-full border-0"
+                loading="lazy"
+                referrerPolicy="no-referrer-when-downgrade"
+                allowFullScreen
+              />
+            </div>
 
-            <button onClick={() => navigate("/products")}  className="bg-black text-white px-6 py-3 rounded-lg uppercase tracking-wider hover:bg-gray-900">
-              Mua Ngay
-            </button>
-            
+            <div className="flex flex-col justify-between gap-4 border-t border-neutral-200 bg-[#FAF9F6] px-6 py-4 sm:flex-row sm:items-center">
+              <div className="flex flex-wrap items-center gap-4 text-xs text-neutral-600">
+                <span className="inline-flex items-center gap-1.5">
+                  <Phone className="h-3.5 w-3.5" />
+                  {selectedMapStore.hotline}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Clock className="h-3.5 w-3.5" />
+                  {selectedMapStore.hours}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <a
+                  href={getGoogleMapsDirectionsUrl(selectedMapStore)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-neutral-950 px-4 py-2 text-xs font-semibold text-white transition hover:bg-neutral-800"
+                >
+                  <Navigation className="h-3.5 w-3.5" />
+                  <span>Chỉ đường Google Maps</span>
+                </a>
+
+                <a
+                  href={getStoreMapViewUrl(selectedMapStore)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-neutral-300 bg-white px-4 py-2 text-xs font-medium text-neutral-800 transition hover:border-neutral-900"
+                >
+                  <span>Mở tab mới</span>
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+
+                <a
+                  href={getAppleMapsDirectionsUrl(selectedMapStore)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-neutral-300 bg-white px-3.5 py-2 text-xs font-medium text-neutral-700 transition hover:border-neutral-900 sm:hidden"
+                >
+                  <span>Apple Maps</span>
+                </a>
+              </div>
+            </div>
           </div>
         </div>
-
-      </div>
+      )}
     </div>
   );
 };
