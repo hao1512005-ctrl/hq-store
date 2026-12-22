@@ -149,7 +149,7 @@ const PromotionCard: React.FC<ExtendedPromotionCardProps> = ({
           <button
             type="button"
             onClick={handleCopyCode}
-            className="flex-1 py-2 px-2.5 rounded-lg border border-gray-300 bg-white hover:border-black text-black text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1 cursor-pointer transition-colors"
+            className="flex-1 py-2 px-3 rounded-full border border-neutral-300 bg-white hover:border-black text-neutral-950 text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
           >
             {copied ? <Check size={12} className="text-green-600" /> : <Copy size={12} />}
             <span>{copied ? 'Đã lưu' : 'Sao chép'}</span>
@@ -157,7 +157,7 @@ const PromotionCard: React.FC<ExtendedPromotionCardProps> = ({
           <button
             type="button"
             onClick={handleApplyNow}
-            className="flex-1 py-2 px-2.5 rounded-lg bg-[#141414] hover:bg-black text-white text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1 cursor-pointer transition-colors"
+            className="flex-1 py-2 px-3 rounded-full bg-[#141414] hover:bg-black text-white text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
           >
             <span>Áp dụng</span>
             <ArrowRight size={12} />

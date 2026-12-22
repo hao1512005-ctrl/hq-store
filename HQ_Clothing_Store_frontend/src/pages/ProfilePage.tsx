@@ -1,93 +1,209 @@
-import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
-import { API_BASE } from '../services/api';
+import { useEffect, useState, type FormEvent } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import axios from "axios";
+import {
+  ArrowRight,
+  Check,
+  Lock,
+  LogOut,
+  MapPin,
+  Package,
+  Pencil,
+  Ticket,
+  User,
+} from "lucide-react";
+import { API_BASE, promotionsApi } from "../services/api";
+
+interface StoredUser {
+  id?: number;
+  Id?: number;
+  fullName?: string;
+  full_name?: string;
+  email?: string;
+  phone?: string;
+  Phone?: string;
+  address?: string;
+  Address?: string;
+  role?: string;
+  avatar?: string;
+  avatar_url?: string;
+  AvatarUrl?: string;
+}
+
+interface ProfileOrder {
+  id: number;
+  orderCode: string;
+  orderDate: string;
+  totalAmount: number;
+  status: string;
+}
+
+type ActiveSection = "profile" | "orders" | "address" | "security";
+
+const DEFAULT_AVATAR =
+  "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=500&q=80";
+
+function readStoredUser(): StoredUser | null {
+  const auth = sessionStorage.getItem("auth");
+  if (!auth) return null;
+  try {
+    const parsed = JSON.parse(auth) as { user?: StoredUser };
+    return parsed.user ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function getStatusBadge(status: string): { label: string; className: string } {
+  switch (status) {
+    case "Pending":
+      return {
+        label: "CHỜ XỬ LÝ",
+        className: "bg-amber-100/90 text-amber-800",
+      };
+    case "Shipping":
+      return {
+        label: "ĐANG GIAO",
+        className: "bg-sky-100 text-sky-800",
+      };
+    case "Success":
+      return {
+        label: "ĐÃ GIAO",
+        className: "bg-emerald-100 text-emerald-800",
+      };
+    case "Cancel":
+      return {
+        label: "ĐÃ HỦY",
+        className: "bg-red-100 text-red-700",
+      };
+    default:
+      return {
+        label: status.toUpperCase(),
+        className: "bg-neutral-100 text-neutral-700",
+      };
+  }
+}
 
 const ProfilePage = () => {
   const navigate = useNavigate();
-  const [user, setUser] = useState<any>(null);
-  const [orders, setOrders] = useState<any[]>([]);
+  const [user, setUser] = useState<StoredUser | null>(() => readStoredUser());
+  const [orders, setOrders] = useState<ProfileOrder[]>([]);
   const [loadingOrders, setLoadingOrders] = useState(true);
+  const [promoCount, setPromoCount] = useState<number>(0);
+
+  const [activeNav, setActiveNav] = useState<ActiveSection>("profile");
   const [showChangePassword, setShowChangePassword] = useState(false);
   const [showEditProfile, setShowEditProfile] = useState(false);
 
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
 
-  const [editFullName, setEditFullName] = useState('');
-  const [editPhone, setEditPhone] = useState('');
-  const [editAddress, setEditAddress] = useState('');
+  const [editFullName, setEditFullName] = useState(
+    () => user?.fullName || user?.full_name || ""
+  );
+  const [editPhone, setEditPhone] = useState(
+    () => user?.phone || user?.Phone || ""
+  );
+  const [editAddress, setEditAddress] = useState(
+    () => user?.address || user?.Address || ""
+  );
 
   useEffect(() => {
-    const auth = sessionStorage.getItem("auth");
-    if (!auth) {
+    if (!user) {
       navigate("/auth");
       return;
     }
 
-    const userData = JSON.parse(auth);
-    setUser(userData.user);
+    let cancelled = false;
+    const userId = user.id || user.Id;
 
-    setEditFullName(userData.user.fullName || userData.user.full_name || '');
-    setEditPhone(userData.user.phone || userData.user.Phone || '');
-    setEditAddress(userData.user.address || userData.user.Address || '');
+    if (userId) {
+      axios
+        .get(`${API_BASE}/orders/user/${userId}`)
+        .then((res) => {
+          if (!cancelled) {
+            setOrders(Array.isArray(res.data) ? res.data : []);
+          }
+        })
+        .catch((error) => {
+          console.error("Lỗi khi tải lịch sử mua hàng:", error);
+        })
+        .finally(() => {
+          if (!cancelled) {
+            setLoadingOrders(false);
+          }
+        });
+    }
 
-    const fetchOrders = async () => {
-      try {
-        const userId = userData.user.id || userData.user.Id;
-        if (userId) {
-          const res = await axios.get(`${API_BASE}/orders/user/${userId}`);
-          setOrders(res.data);
+    promotionsApi
+      .getAll()
+      .then((list) => {
+        if (!cancelled) {
+          setPromoCount(Array.isArray(list) ? list.length : 0);
         }
-      } catch (error) {
-        console.error("Lỗi khi tải lịch sử mua hàng:", error);
-      } finally {
-        setLoadingOrders(false);
-      }
+      })
+      .catch(() => {
+        // Ignore promo count fetch errors in dashboard
+      });
+
+    return () => {
+      cancelled = true;
     };
+  }, [navigate, user]);
 
-    fetchOrders();
-  }, [navigate]);
-
-  const handlePasswordChange = async (e: React.FormEvent) => {
+  const handlePasswordChange = async (e: FormEvent) => {
     e.preventDefault();
+    if (!user) return;
+
     if (newPassword !== confirmNewPassword) {
       alert("Mật khẩu mới không khớp!");
       return;
     }
-    
+
     try {
       const userId = user.id || user.Id;
       await axios.put(`${API_BASE}/users/${userId}/password`, {
         currentPassword,
-        newPassword
+        newPassword,
       });
       alert("Cập nhật mật khẩu thành công!");
       setShowChangePassword(false);
-      setCurrentPassword('');
-      setNewPassword('');
-      setConfirmNewPassword('');
-    } catch (error: any) {
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmNewPassword("");
+    } catch (error) {
       console.error("Lỗi khi đổi mật khẩu:", error);
-      alert(error.response?.data?.message || "Đổi mật khẩu thất bại!");
+      const message = axios.isAxiosError(error)
+        ? (error.response?.data as { message?: string } | undefined)?.message
+        : undefined;
+      alert(message || "Đổi mật khẩu thất bại!");
     }
   };
 
-  const handleProfileChange = async (e: React.FormEvent) => {
+  const handleProfileChange = async (e: FormEvent) => {
     e.preventDefault();
+    if (!user) return;
 
     try {
       const userId = user.id || user.Id;
       await axios.put(`${API_BASE}/users/${userId}/info`, {
         fullName: editFullName,
         phone: editPhone,
-        address: editAddress
+        address: editAddress,
       });
       alert("Cập nhật thông tin thành công!");
-      
-      setUser({ ...user, fullName: editFullName, full_name: editFullName, phone: editPhone, address: editAddress });
-      const auth = JSON.parse(sessionStorage.getItem("auth") || '{}');
+
+      setUser({
+        ...user,
+        fullName: editFullName,
+        full_name: editFullName,
+        phone: editPhone,
+        address: editAddress,
+      });
+      const auth = JSON.parse(sessionStorage.getItem("auth") || "{}") as {
+        user?: StoredUser;
+      };
       if (auth.user) {
         auth.user.fullName = editFullName;
         auth.user.full_name = editFullName;
@@ -96,176 +212,552 @@ const ProfilePage = () => {
         sessionStorage.setItem("auth", JSON.stringify(auth));
       }
       setShowEditProfile(false);
-    } catch (error: any) {
+    } catch (error) {
       console.error("Lỗi khi cập nhật thông tin:", error);
-      alert(error.response?.data?.message || "Cập nhật thông tin thất bại!");
+      const message = axios.isAxiosError(error)
+        ? (error.response?.data as { message?: string } | undefined)?.message
+        : undefined;
+      alert(message || "Cập nhật thông tin thất bại!");
     }
+  };
+
+  const handleLogout = () => {
+    for (const key of ["auth", "token", "user", "userId"]) {
+      localStorage.removeItem(key);
+      sessionStorage.removeItem(key);
+    }
+    navigate("/logout");
+  };
+
+  const scrollToSection = (sectionId: string) => {
+    const el = document.getElementById(sectionId);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
+
+  const openEditSection = (nav: ActiveSection) => {
+    setActiveNav(nav);
+    setShowEditProfile(true);
+    setShowChangePassword(false);
+    window.setTimeout(() => scrollToSection("account-settings"), 40);
+  };
+
+  const openPasswordSection = () => {
+    setActiveNav("security");
+    setShowChangePassword(true);
+    setShowEditProfile(false);
+    window.setTimeout(() => scrollToSection("account-settings"), 40);
   };
 
   if (!user) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div className="flex min-h-screen items-center justify-center bg-[#FAF9F6]">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-black mx-auto mb-4"></div>
-          <p className="text-gray-600">Đang tải...</p>
+          <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-2 border-neutral-300 border-t-neutral-950" />
+          <p className="text-xs font-medium uppercase tracking-widest text-neutral-500">
+            Đang tải...
+          </p>
         </div>
       </div>
     );
   }
 
+  const displayName = user.fullName || user.full_name || "Khách hàng";
+  const displayPhone = user.phone || user.Phone || "Chưa cập nhật";
+  const displayAddress = user.address || user.Address || "Chưa cập nhật";
+  const avatarSrc =
+    user.avatar || user.avatar_url || user.AvatarUrl || DEFAULT_AVATAR;
+
   return (
-    <div className="min-h-screen bg-[#F5F5F5] py-8 lg:py-12">
-      <div className="max-w-4xl mx-auto px-4 lg:px-8">
-        <div className="bg-white rounded-lg shadow-sm p-8">
-          <h1 className="text-3xl font-black uppercase mb-8 text-center">Thông tin cá nhân</h1>
-
-          <div className="mb-10 flex flex-col items-center gap-6 text-center md:flex-row md:items-start md:text-left md:justify-between">
-            <div className="flex flex-col items-center gap-4">
-              <div className="w-36 h-36 rounded-full overflow-hidden bg-gray-100 border-4 border-black">
-                <img
-                  src={
-                    user.avatar || user.avatar_url || user.AvatarUrl || "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=500&q=80"
-                  }
-                  alt="Avatar"
-                  className="w-full h-full object-cover"
-                />
-              </div>
-              <div>
-                <p className="text-2xl font-black uppercase">{user.fullName || user.full_name || 'Khách hàng'}</p>
-                <p className="text-sm text-gray-500 mb-2">{user.email}</p>
-                <span className="bg-black text-white text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-widest">{user.role || 'Customer'}</span>
-              </div>
-            </div>
-
-            <div className="w-full max-w-xl rounded-xl bg-gray-50 p-6 border border-gray-200">
-              <h2 className="text-xl font-bold uppercase mb-4">Thông tin liên hệ</h2>
-              <div className="space-y-4 text-left">
-                <div>
-                  <p className="text-xs uppercase tracking-[0.3em] text-gray-500 mb-1">Địa chỉ</p>
-                  <p className="text-base font-medium">{user.address || user.Address || 'Chưa cập nhật'}</p>
-                </div>
-                <div>
-                  <p className="text-xs uppercase tracking-[0.3em] text-gray-500 mb-1">Số điện thoại</p>
-                  <p className="text-base font-medium">{user.phone || user.Phone || 'Chưa cập nhật'}</p>
-                </div>
-              </div>
-            </div>
-          </div>
+    <div className="min-h-screen bg-[#FAF9F6] pb-16 text-neutral-900">
+      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 md:py-10 lg:px-10">
+        {/* Breadcrumb & Header */}
+        <div className="mb-8 space-y-2">
+          <nav
+            aria-label="Breadcrumb"
+            className="flex items-center gap-1.5 text-xs text-neutral-500"
+          >
+            <Link to="/" className="transition hover:text-neutral-950">
+              Trang chủ
+            </Link>
+            <span>/</span>
+            <span>Tài khoản của tôi</span>
+            <span>/</span>
+            <span className="font-medium text-neutral-900">
+              Thông tin cá nhân
+            </span>
+          </nav>
 
           <div>
-            <div className="flex justify-between items-center mb-4">
-              <h2 className="text-xl font-bold uppercase">Lịch sử mua hàng</h2>
-              <button onClick={() => navigate('/orders-history')} className="text-xs font-bold uppercase tracking-widest text-gray-500 hover:text-black transition-colors">
-                Xem tất cả
+            <h1 className="text-3xl font-extrabold uppercase tracking-tight text-neutral-950 sm:text-4xl">
+              TÀI KHOẢN CỦA TÔI
+            </h1>
+            <p className="mt-0.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-neutral-400">
+              H&amp;Q MEMBER DASHBOARD
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+          {/* Left Profile Sidebar */}
+          <aside className="rounded-2xl border border-neutral-200/90 bg-white p-6 shadow-2xs lg:sticky lg:top-6 lg:col-span-3">
+            <div className="flex flex-col items-center text-center">
+              <div className="h-24 w-24 overflow-hidden rounded-full border-2 border-neutral-200 bg-neutral-100 shadow-xs">
+                <img
+                  src={avatarSrc}
+                  alt={displayName}
+                  onError={(event) => {
+                    if (event.currentTarget.src !== DEFAULT_AVATAR) {
+                      event.currentTarget.src = DEFAULT_AVATAR;
+                    }
+                  }}
+                  className="h-full w-full object-cover"
+                />
+              </div>
+
+              <h2 className="mt-4 text-lg font-extrabold uppercase tracking-tight text-neutral-950">
+                {displayName}
+              </h2>
+              <p className="mt-0.5 text-xs text-neutral-500">{user.email}</p>
+
+              <span className="mt-3 inline-flex items-center rounded-full bg-neutral-950 px-3.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-white">
+                HỘI VIÊN THÂN THIẾT • {(user.role || "CUSTOMER").toUpperCase()}
+              </span>
+            </div>
+
+            <nav className="mt-6 space-y-1 border-t border-neutral-100 pt-4 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveNav("profile");
+                  scrollToSection("personal-info");
+                }}
+                className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left transition ${
+                  activeNav === "profile"
+                    ? "bg-[#FAF9F6] font-bold text-neutral-950"
+                    : "font-medium text-neutral-600 hover:bg-neutral-50 hover:text-neutral-950"
+                }`}
+              >
+                <User className="h-4 w-4 shrink-0" />
+                <span>Thông tin cá nhân</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveNav("orders");
+                  scrollToSection("order-history");
+                }}
+                className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left transition ${
+                  activeNav === "orders"
+                    ? "bg-[#FAF9F6] font-bold text-neutral-950"
+                    : "font-medium text-neutral-600 hover:bg-neutral-50 hover:text-neutral-950"
+                }`}
+              >
+                <Package className="h-4 w-4 shrink-0" />
+                <span>Lịch sử mua hàng</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => openEditSection("address")}
+                className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left transition ${
+                  activeNav === "address"
+                    ? "bg-[#FAF9F6] font-bold text-neutral-950"
+                    : "font-medium text-neutral-600 hover:bg-neutral-50 hover:text-neutral-950"
+                }`}
+              >
+                <MapPin className="h-4 w-4 shrink-0" />
+                <span>Sổ địa chỉ giao hàng</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => navigate("/promotions")}
+                className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left font-medium text-neutral-600 transition hover:bg-neutral-50 hover:text-neutral-950"
+              >
+                <Ticket className="h-4 w-4 shrink-0" />
+                <span>Ưu đãi của tôi ({promoCount})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={openPasswordSection}
+                className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left transition ${
+                  activeNav === "security"
+                    ? "bg-[#FAF9F6] font-bold text-neutral-950"
+                    : "font-medium text-neutral-600 hover:bg-neutral-50 hover:text-neutral-950"
+                }`}
+              >
+                <Lock className="h-4 w-4 shrink-0" />
+                <span>Bảo mật &amp; Đổi mật khẩu</span>
+              </button>
+            </nav>
+
+            <div className="mt-4 border-t border-neutral-100 pt-3">
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-xs font-medium text-neutral-500 transition hover:bg-red-50 hover:text-red-600"
+              >
+                <LogOut className="h-4 w-4 shrink-0" />
+                <span>Đăng xuất</span>
               </button>
             </div>
-            {loadingOrders ? (
-              <div className="bg-gray-50 border border-gray-200 rounded-lg p-6 text-center">
-                <p className="text-gray-600">Đang tải lịch sử mua hàng...</p>
+          </aside>
+
+          {/* Right Dashboard Content */}
+          <div className="space-y-6 lg:col-span-9">
+            {/* Personal Info Card */}
+            <section
+              id="personal-info"
+              className="rounded-2xl border border-neutral-200/90 bg-white p-6 shadow-2xs"
+            >
+              <div>
+                <h2 className="text-base font-extrabold uppercase tracking-tight text-neutral-950">
+                  THÔNG TIN CÁ NHÂN
+                </h2>
+                <p className="mt-1 text-xs text-neutral-500">
+                  Quản lý thông tin liên hệ và địa chỉ mặc định của bạn.
+                </p>
               </div>
-            ) : orders.length === 0 ? (
-              <div className="bg-gray-50 border border-gray-200 rounded-lg p-6 text-center">
-                <p className="text-gray-600 mb-4">Chưa có đơn hàng nào</p>
+
+              <div className="mt-5 grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2">
+                <div className="flex items-end justify-between gap-3 border-b border-neutral-200 pb-2.5">
+                  <div>
+                    <p className="text-[11px] font-medium text-neutral-400">
+                      Họ và tên
+                    </p>
+                    <p className="mt-0.5 text-sm font-semibold text-neutral-950">
+                      {displayName}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => openEditSection("profile")}
+                    className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-neutral-600 transition hover:text-black"
+                  >
+                    <span>Chỉnh sửa</span>
+                    <Pencil className="h-3 w-3" />
+                  </button>
+                </div>
+
+                <div className="flex items-end justify-between gap-3 border-b border-neutral-200 pb-2.5">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-medium text-neutral-400">
+                      Email
+                    </p>
+                    <p className="mt-0.5 truncate text-sm font-semibold text-neutral-950">
+                      {user.email}
+                    </p>
+                  </div>
+                  <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-emerald-700">
+                    <Check className="h-3.5 w-3.5" />
+                    <span>Đã xác thực</span>
+                  </span>
+                </div>
+
+                <div className="flex items-end justify-between gap-3 border-b border-neutral-200 pb-2.5">
+                  <div>
+                    <p className="text-[11px] font-medium text-neutral-400">
+                      Số điện thoại
+                    </p>
+                    <p className="mt-0.5 text-sm font-semibold text-neutral-950">
+                      {displayPhone}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => openEditSection("profile")}
+                    className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-neutral-600 transition hover:text-black"
+                  >
+                    <span>Chỉnh sửa</span>
+                    <Pencil className="h-3 w-3" />
+                  </button>
+                </div>
+
+                <div className="flex items-end justify-between gap-3 border-b border-neutral-200 pb-2.5">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-medium text-neutral-400">
+                      Địa chỉ mặc định
+                    </p>
+                    <p className="mt-0.5 truncate text-sm font-semibold text-neutral-950">
+                      {displayAddress}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => openEditSection("address")}
+                    className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-neutral-600 transition hover:text-black"
+                  >
+                    <span>Chỉnh sửa</span>
+                    <Pencil className="h-3 w-3" />
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            {/* Order History Card */}
+            <section
+              id="order-history"
+              className="rounded-2xl border border-neutral-200/90 bg-white p-6 shadow-2xs"
+            >
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <h2 className="text-base font-extrabold uppercase tracking-tight text-neutral-950">
+                  LỊCH SỬ MUA HÀNG
+                </h2>
                 <button
-                  onClick={() => navigate("/products")}
-                  className="bg-black text-white px-6 py-2 rounded-lg font-bold uppercase text-sm hover:bg-gray-800 transition-colors"
+                  type="button"
+                  onClick={() => navigate("/orders-history")}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-neutral-700 transition hover:text-black"
                 >
-                  Mua sắm ngay
+                  <span>
+                    Xem tất cả ({String(orders.length).padStart(2, "0")})
+                  </span>
+                  <ArrowRight className="h-3.5 w-3.5" />
                 </button>
               </div>
-            ) : (
-              <div className="bg-white border border-gray-200 rounded-lg max-h-90 overflow-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="bg-gray-50 border-b border-gray-200 uppercase text-xs tracking-wider sticky top-0 z-10">
-                    <tr>
-                      <th className="p-4 font-bold">Mã đơn hàng</th>
-                      <th className="p-4 font-bold">Ngày đặt</th>
-                      <th className="p-4 font-bold">Tổng tiền</th>
-                      <th className="p-4 font-bold">Trạng thái</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-200">
-                    {orders.map((order) => (
-                      <tr key={order.id} className="hover:bg-gray-50 transition-colors">
-                        <td className="p-4 font-semibold">{order.orderCode}</td>
-                        <td className="p-4 text-gray-500">
-                          {new Date(order.orderDate).toLocaleDateString('vi-VN')}
-                        </td>
-                        <td className="p-4 font-bold text-red-600">
-                          {order.totalAmount.toLocaleString()}đ
-                        </td>
-                        <td className="p-4">
-                          <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-widest ${order.status === 'Pending' ? 'bg-yellow-100 text-yellow-700' : order.status === 'Success' ? 'bg-green-100 text-green-700' : order.status === 'Shipping' ? 'bg-blue-100 text-blue-700' : order.status === 'Cancel' ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-700'}`}>
-                            {order.status === 'Pending' ? 'Chờ xử lý' : order.status === 'Success' ? 'Thành công' : order.status === 'Shipping' ? 'Đang giao' : order.status === 'Cancel' ? 'Đã hủy' : order.status}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-          <div className="mt-8 pt-8 border-t border-gray-200">
-            <h2 className="text-xl font-bold uppercase mb-4">Cài đặt tài khoản</h2>
-            <div className="flex flex-col sm:flex-row gap-4 mb-6">
-              <button 
-                onClick={() => { setShowChangePassword(!showChangePassword); setShowEditProfile(false); }}
-                className={`px-6 py-2 rounded-lg font-bold uppercase text-sm transition-colors ${showChangePassword ? 'bg-black text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
-              >
-                Đổi mật khẩu
-              </button>
-              <button 
-                onClick={() => { setShowEditProfile(!showEditProfile); setShowChangePassword(false); }}
-                className={`px-6 py-2 rounded-lg font-bold uppercase text-sm transition-colors ${showEditProfile ? 'bg-black text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
-              >
-                Thay đổi thông tin cá nhân
-              </button>
-            </div>
 
-            {showChangePassword && (
-              <form onSubmit={handlePasswordChange} className="bg-gray-50 p-6 rounded-lg border border-gray-200 max-w-md animate-fade-in">
-                <div className="space-y-4">
+              {loadingOrders ? (
+                <div className="rounded-xl border border-neutral-200 bg-[#FAF9F6] p-8 text-center text-xs text-neutral-500">
+                  Đang tải lịch sử mua hàng...
+                </div>
+              ) : orders.length === 0 ? (
+                <div className="rounded-xl border border-neutral-200 bg-[#FAF9F6] p-8 text-center">
+                  <p className="text-sm text-neutral-600">
+                    Chưa có đơn hàng nào
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => navigate("/products")}
+                    className="mt-4 rounded-full bg-neutral-950 px-6 py-2.5 text-xs font-bold uppercase tracking-[0.12em] text-white transition hover:bg-neutral-800"
+                  >
+                    Mua sắm ngay
+                  </button>
+                </div>
+              ) : (
+                <div className="max-h-96 overflow-auto rounded-xl border border-neutral-200/90">
+                  <table className="w-full text-left text-xs sm:text-sm">
+                    <thead className="sticky top-0 z-10 border-b border-neutral-200 bg-[#FAF9F6] text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
+                      <tr>
+                        <th className="px-4 py-3">Mã đơn hàng</th>
+                        <th className="px-4 py-3">Ngày đặt</th>
+                        <th className="px-4 py-3">Tổng tiền</th>
+                        <th className="px-4 py-3">Trạng thái</th>
+                        <th className="px-4 py-3 text-right">Thao tác</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-neutral-100 bg-white">
+                      {orders.map((order) => {
+                        const badge = getStatusBadge(order.status);
+                        return (
+                          <tr
+                            key={order.id}
+                            className="transition-colors hover:bg-[#FAF9F6]/70"
+                          >
+                            <td className="px-4 py-3.5 font-mono text-xs font-semibold text-neutral-950">
+                              {order.orderCode}
+                            </td>
+                            <td className="px-4 py-3.5 text-xs text-neutral-500">
+                              {new Date(order.orderDate).toLocaleDateString(
+                                "vi-VN"
+                              )}
+                            </td>
+                            <td className="px-4 py-3.5 text-xs font-bold text-neutral-950 sm:text-sm">
+                              {Number(order.totalAmount).toLocaleString(
+                                "vi-VN"
+                              )}
+                              đ
+                            </td>
+                            <td className="px-4 py-3.5">
+                              <span
+                                className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${badge.className}`}
+                              >
+                                {badge.label}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3.5 text-right">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  navigate(`/orders-history/${order.id}`)
+                                }
+                                className="inline-flex items-center gap-1 text-xs font-semibold text-neutral-800 transition hover:text-black"
+                              >
+                                <span>Chi tiết</span>
+                                <ArrowRight className="h-3 w-3" />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+
+            {/* Account Settings Card */}
+            <section
+              id="account-settings"
+              className="rounded-2xl border border-neutral-200/90 bg-white p-6 shadow-2xs"
+            >
+              <h2 className="text-base font-extrabold uppercase tracking-tight text-neutral-950">
+                CÀI ĐẶT TÀI KHOẢN
+              </h2>
+
+              <div className="mt-4 flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowChangePassword(!showChangePassword);
+                    setShowEditProfile(false);
+                    setActiveNav("security");
+                  }}
+                  className={`rounded-full border px-5 py-2 text-xs font-bold uppercase tracking-wider transition ${
+                    showChangePassword
+                      ? "border-neutral-950 bg-neutral-950 text-white"
+                      : "border-neutral-300 bg-white text-neutral-800 hover:border-neutral-950"
+                  }`}
+                >
+                  ĐỔI MẬT KHẨU
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowEditProfile(!showEditProfile);
+                    setShowChangePassword(false);
+                    setActiveNav("profile");
+                  }}
+                  className={`rounded-full border px-5 py-2 text-xs font-bold uppercase tracking-wider transition ${
+                    showEditProfile && activeNav !== "address"
+                      ? "border-neutral-950 bg-neutral-950 text-white"
+                      : "border-neutral-300 bg-white text-neutral-800 hover:border-neutral-950"
+                  }`}
+                >
+                  CẬP NHẬT THÔNG TIN
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => openEditSection("address")}
+                  className={`rounded-full border px-5 py-2 text-xs font-bold uppercase tracking-wider transition ${
+                    showEditProfile && activeNav === "address"
+                      ? "border-neutral-950 bg-neutral-950 text-white"
+                      : "border-neutral-300 bg-white text-neutral-800 hover:border-neutral-950"
+                  }`}
+                >
+                  QUẢN LÝ SỔ ĐỊA CHỈ
+                </button>
+              </div>
+
+              {showChangePassword && (
+                <form
+                  onSubmit={handlePasswordChange}
+                  className="mt-6 max-w-md space-y-4 rounded-xl border border-neutral-200 bg-[#FAF9F6] p-5"
+                >
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-900">
+                    Đổi mật khẩu bảo mật
+                  </h3>
                   <div>
-                    <label className="block text-sm font-bold text-gray-700 mb-1">Mật khẩu hiện tại</label>
-                    <input type="password" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} required className="w-full border border-gray-300 rounded-lg px-3 py-2 outline-none focus:border-black focus:ring-1 focus:ring-black" />
+                    <label className="mb-1 block text-xs font-semibold text-neutral-700">
+                      Mật khẩu hiện tại
+                    </label>
+                    <input
+                      type="password"
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      required
+                      className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-neutral-950"
+                    />
                   </div>
                   <div>
-                    <label className="block text-sm font-bold text-gray-700 mb-1">Mật khẩu mới</label>
-                    <input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} required className="w-full border border-gray-300 rounded-lg px-3 py-2 outline-none focus:border-black focus:ring-1 focus:ring-black" />
+                    <label className="mb-1 block text-xs font-semibold text-neutral-700">
+                      Mật khẩu mới
+                    </label>
+                    <input
+                      type="password"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      required
+                      className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-neutral-950"
+                    />
                   </div>
                   <div>
-                    <label className="block text-sm font-bold text-gray-700 mb-1">Xác nhận mật khẩu mới</label>
-                    <input type="password" value={confirmNewPassword} onChange={e => setConfirmNewPassword(e.target.value)} required className="w-full border border-gray-300 rounded-lg px-3 py-2 outline-none focus:border-black focus:ring-1 focus:ring-black" />
+                    <label className="mb-1 block text-xs font-semibold text-neutral-700">
+                      Xác nhận mật khẩu mới
+                    </label>
+                    <input
+                      type="password"
+                      value={confirmNewPassword}
+                      onChange={(e) => setConfirmNewPassword(e.target.value)}
+                      required
+                      className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-neutral-950"
+                    />
                   </div>
-                  <button type="submit" className="w-full bg-black text-white font-bold uppercase tracking-widest text-xs py-3 rounded-lg mt-2 hover:bg-gray-800 transition-colors">
+                  <button
+                    type="submit"
+                    className="w-full rounded-full bg-neutral-950 py-2.5 text-xs font-bold uppercase tracking-[0.12em] text-white transition hover:bg-neutral-800"
+                  >
                     Xác nhận đổi mật khẩu
                   </button>
-                </div>
-              </form>
-            )}
+                </form>
+              )}
 
-            {showEditProfile && (
-               <form onSubmit={handleProfileChange} className="bg-gray-50 p-6 rounded-lg border border-gray-200 max-w-md animate-fade-in">
-                <div className="space-y-4">
+              {showEditProfile && (
+                <form
+                  onSubmit={handleProfileChange}
+                  className="mt-6 max-w-md space-y-4 rounded-xl border border-neutral-200 bg-[#FAF9F6] p-5"
+                >
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-900">
+                    Cập nhật thông tin &amp; địa chỉ mặc định
+                  </h3>
                   <div>
-                    <label className="block text-sm font-bold text-gray-700 mb-1">Họ và tên</label>
-                    <input type="text" value={editFullName} onChange={e => setEditFullName(e.target.value)} required className="w-full border border-gray-300 rounded-lg px-3 py-2 outline-none focus:border-black focus:ring-1 focus:ring-black" />
+                    <label className="mb-1 block text-xs font-semibold text-neutral-700">
+                      Họ và tên
+                    </label>
+                    <input
+                      type="text"
+                      value={editFullName}
+                      onChange={(e) => setEditFullName(e.target.value)}
+                      required
+                      className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-neutral-950"
+                    />
                   </div>
                   <div>
-                    <label className="block text-sm font-bold text-gray-700 mb-1">Số điện thoại</label>
-                    <input type="tel" value={editPhone} onChange={e => setEditPhone(e.target.value)} required className="w-full border border-gray-300 rounded-lg px-3 py-2 outline-none focus:border-black focus:ring-1 focus:ring-black" />
+                    <label className="mb-1 block text-xs font-semibold text-neutral-700">
+                      Số điện thoại
+                    </label>
+                    <input
+                      type="tel"
+                      value={editPhone}
+                      onChange={(e) => setEditPhone(e.target.value)}
+                      required
+                      className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-neutral-950"
+                    />
                   </div>
                   <div>
-                    <label className="block text-sm font-bold text-gray-700 mb-1">Địa chỉ</label>
-                    <textarea value={editAddress} onChange={e => setEditAddress(e.target.value)} required className="w-full border border-gray-300 rounded-lg px-3 py-2 outline-none focus:border-black focus:ring-1 focus:ring-black min-h-20"></textarea>
+                    <label className="mb-1 block text-xs font-semibold text-neutral-700">
+                      Địa chỉ mặc định
+                    </label>
+                    <textarea
+                      value={editAddress}
+                      onChange={(e) => setEditAddress(e.target.value)}
+                      required
+                      className="min-h-20 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-neutral-950"
+                    />
                   </div>
-                  <button type="submit" className="w-full bg-black text-white font-bold uppercase tracking-widest text-xs py-3 rounded-lg mt-2 hover:bg-gray-800 transition-colors">
+                  <button
+                    type="submit"
+                    className="w-full rounded-full bg-neutral-950 py-2.5 text-xs font-bold uppercase tracking-[0.12em] text-white transition hover:bg-neutral-800"
+                  >
                     Lưu thông tin
                   </button>
-                </div>
-              </form>
-            )}
+                </form>
+              )}
+            </section>
           </div>
         </div>
       </div>

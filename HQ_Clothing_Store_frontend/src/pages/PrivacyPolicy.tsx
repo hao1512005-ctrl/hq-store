@@ -1,67 +1,305 @@
-import React from 'react';
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { Check, Lock, Mail, MapPin, Phone, ShieldCheck } from "lucide-react";
+
+const TOC_ITEMS = [
+  { id: "section-1", label: "1. Giới thiệu & Phạm vi áp dụng" },
+  { id: "section-2", label: "2. Khi nào thu thập dữ liệu cá nhân?" },
+  { id: "section-3", label: "3. Mục đích thu thập & sử dụng" },
+  { id: "section-4", label: "4. Phương thức bảo vệ dữ liệu" },
+  { id: "section-5", label: "5. Quyền và nghĩa vụ người dùng" },
+  { id: "section-6", label: "6. Liên hệ với H&Q Store" },
+] as const;
+
+const COLLECTION_CASES = [
+  "Khi bạn đăng ký tài khoản và sử dụng dịch vụ tại H&Q Store.",
+  "Khi bạn đặt hàng, thanh toán trực tuyến hoặc gửi biểu mẫu giao dịch.",
+  "Khi bạn tương tác với bộ phận Chăm sóc khách hàng (hotline, email, chat).",
+  "Khi bạn tham gia các chương trình ưu đãi, khảo sát hoặc sự kiện của H&Q Store.",
+  "Khi bạn liên kết tài khoản mua sắm hoặc cung cấp thông tin liên hệ qua các nền tảng đối tác.",
+];
+
+const USAGE_PURPOSES = [
+  "Xử lý, xác nhận đơn hàng, giao nhận và hỗ trợ đổi trả/bảo hành sản phẩm.",
+  "Xác thực tài khoản người dùng và ngăn chặn hành vi truy cập trái phép hoặc gian lận giao dịch.",
+  "Cập nhật thông báo trạng thái đơn hàng, hóa đơn điện tử và ưu đãi thành viên khi bạn đồng ý.",
+  "Cải thiện trải nghiệm mua sắm, tối ưu hóa chất lượng sản phẩm và dịch vụ chăm sóc khách hàng.",
+];
 
 const PrivacyPolicy = () => {
+  const [activeSection, setActiveSection] = useState<string>("section-1");
+
+  const handleTocClick = (id: string) => {
+    setActiveSection(id);
+    const el = document.getElementById(id);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
+
   return (
-    <div className="bg-white min-h-screen py-10 px-5 md:px-20 text-gray-800 leading-relaxed">
-      <div className="max-w-4xl mx-auto border p-8 shadow-sm rounded-lg">
-        <h1 className="text-3xl font-bold mb-6 text-center border-b pb-4 uppercase">Chính sách bảo mật</h1>
-        
-        <div className="space-y-6 text-sm md:text-base italic text-gray-500 mb-8">
-          Bản Cập Nhật ngày 26/6/2023. Phiên bản này có hiệu lực vào ngày 03/7/2023.
-        </div>
+    <div className="min-h-screen bg-[#FAF9F6] pb-16 text-neutral-900">
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 md:py-10 lg:px-10">
+        {/* Breadcrumb */}
+        <nav
+          aria-label="Breadcrumb"
+          className="mb-4 flex items-center gap-1.5 text-xs text-neutral-500"
+        >
+          <Link to="/" className="transition hover:text-neutral-950">
+            Trang chủ
+          </Link>
+          <span>/</span>
+          <Link to="/contact" className="transition hover:text-neutral-950">
+            Hỗ trợ
+          </Link>
+          <span>/</span>
+          <span className="font-medium text-neutral-900">Chính sách bảo mật</span>
+        </nav>
 
-        <section className="space-y-4">
-          <h2 className="text-xl font-bold">1. GIỚI THIỆU</h2>
-          <p>
-            1.1. Chào mừng bạn đến với nền tảng H&Q Store! Chúng tôi nghiêm túc thực hiện trách nhiệm của mình liên quan đến bảo mật thông tin theo các quy định về bảo vệ bí mật thông tin cá nhân của pháp luật Việt Nam (“Luật riêng tư”) 
-            và cam kết tôn trọng quyền riêng tư và sự quan tâm của tất cả người dùng đối với website và ứng dụng di động của chúng tôi (“Nền tảng”) (chúng tôi gọi chung Các Nền tảng và các dịch vụ chúng tôi cung cấp như được mô tả trong Nền tảng của chúng tôi là "các Dịch Vụ"). 
-            Người dùng có nghĩa là người đăng ký tài khoản với chúng tôi để sử dụng các Dịch Vụ, bao gồm cả người mua và người bán (gọi chung và gọi riêng là “Các Người Dùng”, “bạn” hoặc “của bạn”). Chúng tôi nhận biết tầm quan trọng của dữ liệu cá nhân mà bạn đã tin tưởng giao cho chúng tôi và tin rằng chúng tôi có trách nhiệm quản lý, bảo vệ và xử lý dữ liệu cá nhân của bạn một cách thích hợp. 
-            Chính sách bảo mật này ("Chính sách bảo mật" hay "Chính sách") được thiết kế để giúp bạn hiểu được cách thức chúng tôi thu thập, sử dụng, tiết lộ và/hoặc xử lý dữ liệu cá nhân mà bạn đã cung cấp cho chúng tôi và/hoặc lưu giữ về bạn, cho dù là hiện nay hoặc trong tương lai, cũng như để giúp bạn đưa ra quyết định sáng suốt trước khi cung cấp cho chúng tôi bất kỳ dữ liệu cá nhân nào của bạn.
+        {/* Header */}
+        <header className="mb-8 space-y-2.5">
+          <div className="flex items-center gap-2.5">
+            <h1 className="font-serif text-3xl font-semibold uppercase tracking-tight text-neutral-950 sm:text-4xl">
+              CHÍNH SÁCH BẢO MẬT
+            </h1>
+            <Lock className="h-6 w-6 shrink-0 text-neutral-800" />
+          </div>
+
+          <p className="text-xs text-neutral-500">
+            Cập nhật ngày 26/06/2023 • Hiệu lực từ ngày 03/07/2023 • Thời gian
+            đọc: 6 phút
           </p>
-          <p>
-            1.2. "Dữ Liệu Cá Nhân" hay "dữ liệu cá nhân" có nghĩa là dữ liệu, dù đúng hay không, về một cá nhân mà thông qua đó có thể được xác định được danh tính, hoặc từ dữ liệu đó và thông tin khác mà một tổ chức có hoặc có khả năng tiếp cận. Các ví dụ thường gặp về dữ liệu cá nhân có thể gồm có tên, số chứng minh nhân dân và thông tin liên hệ.
+
+          <p className="max-w-3xl text-sm text-neutral-700">
+            Tại H&amp;Q Store, chúng tôi cam kết bảo vệ tuyệt đối dữ liệu cá
+            nhân và quyền riêng tư của bạn theo đúng quy định pháp luật Việt
+            Nam.
           </p>
-          <p>
-            1.3. Chính sách này áp dụng cùng với các thông báo, điều khoản hợp đồng, điều khoản chấp thuận khác áp dụng liên quan đến việc chúng tôi thu thập, lưu trữ, sử dụng, tiết lộ và/hoặc xử lý dữ liệu cá nhân của bạn và không nhằm ghi đè những thông báo hoặc các điều khoản đó trừ khi chúng tôi có tuyên bố ràng khác.
-          </p>
-          <p>
-            1.4. Chính sách này được áp dụng cho cả Người bán và Người mua đang sử dụng Dịch vụ trừ khi có tuyên bố rõ ràng ngược lại.
-          </p>
-        </section>
+        </header>
 
-        <section className="space-y-4 mt-8">
-          <h2 className="text-xl font-bold">2. KHI NÀO H&Q STORE SẼ THU THẬP DỮ LIỆU CÁ NHÂN?</h2>
-          <ul className="list-disc ml-6 space-y-2">
-            <p>
-                2.1. Chúng tôi sẽ/có thể thu thập dữ liệu cá nhân về bạn:
+        {/* 2-Column TOC + Policy Sections */}
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+          {/* Left Sticky Sidebar */}
+          <aside className="space-y-5 lg:sticky lg:top-6 lg:col-span-4">
+            <div className="rounded-2xl border border-neutral-200/90 bg-white p-5 shadow-2xs">
+              <h2 className="text-xs font-extrabold uppercase tracking-[0.12em] text-neutral-950">
+                MỤC LỤC CHÍNH SÁCH
+              </h2>
 
-                    <li>khi bạn đăng ký và/hoặc sử dụng Các Dịch Vụ hoặc Nền tảng của chúng tôi, hoặc mở một tài khoản với chúng tôi;</li>
-                    <li>khi bạn gửi bất kỳ biểu mẫu nào, bao gồm đơn đăng ký hoặc các mẫu đơn khác liên quan đến bất kỳ sản phẩm và dịch vụ nào của chúng tôi, bằng hình thức trực tuyến hay dưới hình thức khác;</li>
-                    <li>khi bạn ký kết bất kỳ thỏa thuận nào hoặc cung cấp các tài liệu hoặc thông tin khác liên quan đến tương tác giữa bạn với chúng tôi, hoặc khi bạn sử dụng các sản phẩm và dịch vụ của chúng tôi;</li>
-                    <li>khi bạn tương tác với chúng tôi, chẳng hạn như thông qua các cuộc gọi điện thoại (có thể được ghi âm lại), thư từ, fax, gặp gỡ trực tiếp, các nền ứng dụng truyền thông xã hội và email;</li>
-                    <li>khi bạn sử dụng các dịch vụ điện tử của chúng tôi, hoặc tương tác với chúng tôi qua Nền tảng hoặc Trang Web hoặc Các Dịch Vụ của chúng tôi. Trường hợp này bao gồm thông qua tập tin cookie mà chúng tôi có thể triển khai khi bạn tương tác với các Nền t platform hoặc Trang Web của chúng tôi;</li>
-                    <li>khi bạn cấp quyền trên thiết bị của bạn để chia sẻ thông tin với ứng dụng hoặc Nền t platform của chúng tôi;</li>
-                    <li>khi bạn liên kết tài khoản Shopee với tài khoản mạng xã hội của bạn hoặc các tài khoản bên ngoài khác hoặc sử dụng các tính năng mạng xã hội khác, phù hợp với các chính sách của nhà cung cấp;</li>
-                    <li>khi bạn thực hiện các giao dịch thông qua Dịch vụ của chúng tôi chẳng hạn như mỗi khi bạn đặt mua hàng hoặc chấp nhận đơn đặt hàng của Người mua;</li>
-                    <li>khi bạn cung cấp ý kiến phản hồi hoặc gửi khiếu nại cho chúng tôi;</li>
-                    <li>khi bạn đăng ký tham gia một cuộc thi;</li>
-                    <li>khi bạn gửi dữ liệu cá nhân của bạn cho chúng tôi vì bất kỳ lý do gì;</li>
-                    <li>khi bạn thực hiện các hoạt động khác trên Nền t platform của chúng tôi.</li>
+              <nav className="mt-4 space-y-1.5 text-xs">
+                {TOC_ITEMS.map((item) => {
+                  const isActive = activeSection === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleTocClick(item.id)}
+                      className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition ${
+                        isActive
+                          ? "bg-[#FAF9F6] font-bold text-neutral-950"
+                          : "font-medium text-neutral-600 hover:bg-neutral-50 hover:text-neutral-950"
+                      }`}
+                    >
+                      <span
+                        className={`h-2 w-2 shrink-0 rounded-full ${
+                          isActive
+                            ? "bg-neutral-950"
+                            : "border border-neutral-300 bg-white"
+                        }`}
+                      />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
 
-                    <li>Các trường hợp trên không nhằm mục đích liệt kê đầy đủ các trường hợp và chỉ đưa ra một số trường hợp phổ biến về thời điểm dữ liệu cá nhân của bạn có thể bị thu thập.</li>   
-            </p>
-            <p>
-               2.2 Trong một số trường hợp, bạn có thể cung cấp dữ liệu cá nhân của các cá nhân khác cho chúng tôi (ví dụ như thành viên gia đình, bạn bè hoặc những người trong danh sách liên hệ của bạn). Nếu bạn cung cấp cho chúng tôi dữ liệu cá nhân của họ, bạn tuyên bố và đảm bảo rằng bạn đã nhận được sự đồng ý của họ để xử lý dữ liệu cá nhân của họ theo Chính sách này.
-            </p>
-          </ul>
-        </section>
+            <div className="rounded-2xl border border-neutral-200/90 bg-[#F4F3EE] p-5 shadow-2xs">
+              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wide text-neutral-950">
+                <Lock className="h-3.5 w-3.5" />
+                <span>CẦN HỖ TRỢ VỀ QUYỀN RIÊNG TƯ?</span>
+              </div>
 
-        {/* ... Cứ thế bạn dán hết nội dung vào các thẻ <p> hoặc <li> ... */}
-        
-        <div className="mt-10 p-6 bg-gray-50 border-t">
-          <h3 className="font-bold">LIÊN HỆ VỚI CHÚNG TÔI</h3>
-          <p>H&Q STORE</p>
-          <p>Email: hao1512005@gmail.com</p>
+              <div className="mt-3 space-y-1.5 text-xs text-neutral-800">
+                <p>
+                  Email:{" "}
+                  <strong className="font-bold">cskh@hqstore.vn</strong>
+                </p>
+                <p>
+                  Hotline: <strong className="font-bold">1900 6088</strong>
+                </p>
+              </div>
+
+              <p className="mt-3 text-[11px] leading-relaxed text-neutral-500">
+                Chúng tôi phản hồi yêu cầu về dữ liệu trong vòng 24 - 48h.
+              </p>
+            </div>
+          </aside>
+
+          {/* Right Main Policy Content */}
+          <div className="space-y-5 lg:col-span-8">
+            {/* Section 1 */}
+            <section
+              id="section-1"
+              className="scroll-mt-6 rounded-2xl border border-neutral-200/90 bg-white p-6 shadow-2xs"
+            >
+              <h2 className="text-sm font-extrabold uppercase tracking-wide text-neutral-950">
+                1. GIỚI THIỆU &amp; PHẠM VI ÁP DỤNG
+              </h2>
+              <div className="mt-3 space-y-3 text-xs leading-relaxed text-neutral-700 sm:text-sm">
+                <p>
+                  1.1 Chào mừng bạn đến với H&amp;Q Store! Chúng tôi nghiêm túc
+                  thực hiện trách nhiệm bảo vệ bí mật thông tin theo quy định
+                  pháp luật Việt Nam (&ldquo;Luật riêng tư&rdquo;) và cam kết
+                  tôn trọng quyền riêng tư của tất cả người dùng đối với website
+                  và dịch vụ của chúng tôi.
+                </p>
+                <p>
+                  1.2 &ldquo;Dữ Liệu Cá Nhân&rdquo; là dữ liệu có thể xác định
+                  danh tính trực tiếp hoặc gián tiếp, bao gồm họ tên, số điện
+                  thoại, email, địa chỉ giao hàng và lịch sử giao dịch mua sắm
+                  tại H&amp;Q Store.
+                </p>
+                <p>
+                  1.3 Phạm vi áp dụng: Chính sách này áp dụng cho mọi người dùng
+                  đăng ký tài khoản, mua sắm hoặc tương tác với các nền tảng
+                  của H&amp;Q Store trừ khi có tuyên bố rõ ràng khác.
+                </p>
+              </div>
+            </section>
+
+            {/* Section 2 */}
+            <section
+              id="section-2"
+              className="scroll-mt-6 rounded-2xl border border-neutral-200/90 bg-white p-6 shadow-2xs"
+            >
+              <h2 className="text-sm font-extrabold uppercase tracking-wide text-neutral-950">
+                2. KHI NÀO H&amp;Q STORE SẼ THU THẬP DỮ LIỆU CÁ NHÂN?
+              </h2>
+              <p className="mt-2 text-xs text-neutral-500">
+                Chúng tôi thu thập dữ liệu cá nhân của bạn trong các trường hợp
+                sau:
+              </p>
+
+              <ul className="mt-4 space-y-2.5">
+                {COLLECTION_CASES.map((item) => (
+                  <li
+                    key={item}
+                    className="flex items-start gap-2.5 text-xs leading-relaxed text-neutral-700 sm:text-sm"
+                  >
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-neutral-800" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            {/* Section 3 */}
+            <section
+              id="section-3"
+              className="scroll-mt-6 rounded-2xl border border-neutral-200/90 bg-white p-6 shadow-2xs"
+            >
+              <h2 className="text-sm font-extrabold uppercase tracking-wide text-neutral-950">
+                3. MỤC ĐÍCH THU THẬP &amp; SỬ DỤNG
+              </h2>
+              <ul className="mt-4 space-y-2.5">
+                {USAGE_PURPOSES.map((item) => (
+                  <li
+                    key={item}
+                    className="flex items-start gap-2.5 text-xs leading-relaxed text-neutral-700 sm:text-sm"
+                  >
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-neutral-800" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            {/* Section 4 */}
+            <section
+              id="section-4"
+              className="scroll-mt-6 rounded-2xl border border-neutral-200/90 bg-white p-6 shadow-2xs"
+            >
+              <h2 className="text-sm font-extrabold uppercase tracking-wide text-neutral-950">
+                4. PHƯƠNG THỨC BẢO VỆ DỮ LIỆU
+              </h2>
+              <div className="mt-3 flex items-start gap-3 rounded-xl border border-neutral-200/80 bg-[#FAF9F6]/70 p-4 text-xs leading-relaxed text-neutral-700 sm:text-sm">
+                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-neutral-900" />
+                <p>
+                  Toàn bộ dữ liệu truyền tải giữa trình duyệt và máy chủ H&amp;Q
+                  Store đều được mã hóa SSL/HTTPS. Mật khẩu người dùng được băm
+                  an toàn và thông tin thanh toán qua cổng VNPay / ngân hàng
+                  được xử lý trực tiếp bởi đối tác đạt chuẩn bảo mật.
+                </p>
+              </div>
+            </section>
+
+            {/* Section 5 */}
+            <section
+              id="section-5"
+              className="scroll-mt-6 rounded-2xl border border-neutral-200/90 bg-white p-6 shadow-2xs"
+            >
+              <h2 className="text-sm font-extrabold uppercase tracking-wide text-neutral-950">
+                5. QUYỀN VÀ NGHĨA VỤ NGƯỜI DÙNG
+              </h2>
+              <div className="mt-3 space-y-2.5 text-xs leading-relaxed text-neutral-700 sm:text-sm">
+                <p>
+                  Bạn có quyền truy cập, chỉnh sửa thông tin cá nhân, cập nhật
+                  địa chỉ giao hàng hoặc yêu cầu ngừng nhận thông báo tiếp thị
+                  bất cứ lúc nào tại trang{" "}
+                  <Link
+                    to="/profile"
+                    className="font-semibold text-neutral-950 underline underline-offset-2"
+                  >
+                    Tài khoản của tôi
+                  </Link>
+                  .
+                </p>
+                <p>
+                  Người dùng có trách nhiệm bảo mật thông tin đăng nhập, mật
+                  khẩu tài khoản và thông báo ngay cho H&amp;Q Store nếu phát
+                  hiện truy cập trái phép.
+                </p>
+              </div>
+            </section>
+
+            {/* Section 6 */}
+            <section
+              id="section-6"
+              className="scroll-mt-6 rounded-2xl border border-neutral-200/90 bg-white p-6 shadow-2xs"
+            >
+              <h2 className="text-sm font-extrabold uppercase tracking-wide text-neutral-950">
+                6. LIÊN HỆ VỚI CHÚNG TÔI
+              </h2>
+              <p className="mt-1.5 text-xs text-neutral-500">
+                Mọi thắc mắc, yêu cầu chỉnh sửa hoặc khiếu nại về dữ liệu cá
+                nhân, vui lòng liên hệ:
+              </p>
+
+              <div className="mt-4 rounded-xl border border-neutral-200/80 bg-[#FAF9F6] p-4 text-xs text-neutral-700">
+                <p className="font-bold text-neutral-950">
+                  H&amp;Q STORE ATELIER — Công ty TNHH H&amp;Q Việt Nam
+                </p>
+                <div className="mt-2.5 space-y-1.5">
+                  <p className="flex items-center gap-2">
+                    <MapPin className="h-3.5 w-3.5 shrink-0 text-neutral-500" />
+                    <span>
+                      Địa chỉ: 120 Phố Huế, Phường Ngô Thì Nhậm, Quận Hai Bà
+                      Trưng, Hà Nội
+                    </span>
+                  </p>
+                  <p className="flex items-center gap-2">
+                    <Mail className="h-3.5 w-3.5 shrink-0 text-neutral-500" />
+                    <span>Email: cskh@hqstore.vn</span>
+                  </p>
+                  <p className="flex items-center gap-2">
+                    <Phone className="h-3.5 w-3.5 shrink-0 text-neutral-500" />
+                    <span>Hotline: 1900 6088</span>
+                  </p>
+                </div>
+              </div>
+            </section>
+          </div>
         </div>
       </div>
     </div>
