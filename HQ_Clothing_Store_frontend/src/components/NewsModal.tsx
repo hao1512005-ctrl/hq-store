@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
+import axios from "axios";
 import { ChevronDown, FileText, Pencil, X } from "lucide-react";
 import { toast } from "react-toastify";
-import type { NewsManagerItem } from "../services/api";
+import { productApi, type NewsManagerItem } from "../services/api";
 import { newsController } from "../services/controller";
 import {
   getSafeProductImage,
@@ -49,10 +50,34 @@ const NewsModalContent = ({
 }: Omit<NewsModalProps, "isOpen">) => {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [failedPreviewUrl, setFailedPreviewUrl] = useState("");
+  const [resolvingImage, setResolvingImage] = useState(false);
   const isPublished = formData.isPublished;
   const previewImageUrl = normalizeImageUrl(formData.imgUrl);
   const previewLoadFailed =
     Boolean(previewImageUrl) && failedPreviewUrl === previewImageUrl;
+
+  const handleResolveFromWebpage = async () => {
+    if (!previewImageUrl || resolvingImage) return;
+    try {
+      setResolvingImage(true);
+      const result = await productApi.resolveImageUrl(previewImageUrl);
+      if (result.resolvedUrl) {
+        onFormChange("imgUrl", result.resolvedUrl);
+        setFailedPreviewUrl("");
+        toast.success("Đã lấy được link ảnh trực tiếp!");
+      }
+    } catch (error) {
+      const msg = axios.isAxiosError(error)
+        ? (error.response?.data as { message?: string } | undefined)?.message
+        : undefined;
+      toast.warning(
+        msg ||
+          "Không lấy được ảnh tự động. Hãy chuột phải vào ảnh trên web gốc và chọn 'Sao chép địa chỉ hình ảnh'."
+      );
+    } finally {
+      setResolvingImage(false);
+    }
+  };
 
   const categoryOptions = useMemo(() => {
     const current = formData.category?.trim();
@@ -298,10 +323,22 @@ const NewsModalContent = ({
               </p>
             ) : (
               previewLoadFailed && (
-                <p className="mt-1 text-[11px] font-medium text-amber-700">
-                  Không tải được ảnh xem trước từ link này — hãy kiểm tra link
-                  ảnh trực tiếp hoặc quyền chia sẻ công khai.
-                </p>
+                <div className="mt-1.5 space-y-1.5 rounded-lg border border-amber-200 bg-amber-50/80 p-2 text-[11px] text-amber-800">
+                  <p className="font-medium">
+                    Link này chưa tải được ảnh trực tiếp (có thể bạn đang dán
+                    link trang web thay vì link tệp ảnh .jpg/.png).
+                  </p>
+                  <button
+                    type="button"
+                    disabled={resolvingImage}
+                    onClick={() => void handleResolveFromWebpage()}
+                    className="cursor-pointer rounded-md border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-bold text-amber-900 transition hover:border-amber-500 disabled:opacity-50"
+                  >
+                    {resolvingImage
+                      ? "Đang tìm ảnh..."
+                      : "Thử tự lấy ảnh từ trang web"}
+                  </button>
+                </div>
               )
             )}
           </div>

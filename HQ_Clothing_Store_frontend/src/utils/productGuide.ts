@@ -49,6 +49,7 @@ const ACCESSORY_CATEGORY_KEYWORDS = [
 ];
 
 const JEWELRY_KEYWORDS = [
+  "hoa tai",
   "bong tai",
   "khuyen tai",
   "day chuyen",
@@ -60,23 +61,30 @@ const JEWELRY_KEYWORDS = [
   "ghim cai",
   "cai ao",
   "kep toc",
+  "tram cai",
+  "bang do",
   "trang suc",
   "bac s925",
 ];
 
-const BAG_KEYWORDS = ["tui tote", "tui xach", "tui deo", "balo", "vi ", "vi cam", "bop ", "clutch"];
+const BAG_KEYWORDS = ["tui tote", "tui xach", "tui deo", "tui cam", "balo", "vi ", "vi cam", "bop ", "clutch"];
 const BELT_KEYWORDS = ["that lung", "day nit", "belt"];
 const OTHER_ACCESSORY_KEYWORDS = [
   "khan choang",
   "khan len",
+  "khan lua",
   "mu ",
+  "mu luoi trai",
   "non ",
   "kinh",
   "mat kinh",
+  "dong ho",
   "tat ",
   "vo ",
+  "gang tay",
   "ca vat",
   "moc khoa",
+  "op lung",
   "phu kien",
 ];
 

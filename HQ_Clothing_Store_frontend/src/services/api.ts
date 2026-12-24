@@ -231,6 +231,12 @@ export const productApi = {
   },
   delete: async (id: number): Promise<void> => {
     await axios.delete(`${API_BASE}/Products/admin/${id}`);
+  },
+  resolveImageUrl: async (url: string): Promise<{ resolvedUrl: string; source: string }> => {
+    const response = await axios.get(`${API_BASE}/Products/admin/resolve-image`, {
+      params: { url },
+    });
+    return response.data;
   }
 };
 

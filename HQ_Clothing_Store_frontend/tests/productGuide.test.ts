@@ -47,9 +47,17 @@ describe("product guide classification for clothing vs accessories", () => {
     assert.equal(getGalleryViewsForProduct(earrings)[1].label, "Kiểu dáng");
   });
 
-  it("detects bags and belts correctly even without categoryName", () => {
+  it("detects jewelry (including hoa tai), bags, and belts even without categoryName", () => {
+    const hoaTai = { name: "hoa tai", sizes: ["1"] };
     const bag = { name: "Túi Tote Canvas Đen", sizes: ["M"] };
     const belt = { name: "Thắt Lưng Da Ý", sizes: ["M", "L"] };
+
+    assert.equal(resolveProductGuideCategory(hoaTai), "jewelry");
+    assert.equal(
+      getProductSizeGuide(hoaTai).eyebrow,
+      "H&Q ACCESSORY & FIT GUIDE"
+    );
+    assert.ok(!getProductMaterialDetails(hoaTai).summary.includes("thoáng khí"));
 
     assert.equal(resolveProductGuideCategory(bag), "bag");
     assert.equal(getProductSizeGuide(bag).title, "Hướng dẫn kích thước túi & ví H&Q");
