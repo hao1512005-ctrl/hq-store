@@ -1,0 +1,36 @@
+$kind: http-request
+url: "{{baseUrl}}/orders/create"
+method: POST
+headers:
+  Authorization: Bearer {{customerToken}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "userId": {{customerId}},
+      "fullName": "Nguyen Van Test",
+      "email": "{{customerEmail}}",
+      "phone": "0912345678",
+      "address": "120 Pho Hue, Ha Noi",
+      "paymentMethod": "COD",
+      "items": [
+        { "variantId": {{variantId}}, "quantity": 1 }
+      ]
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Order created with status 200', function () {
+          pm.response.to.have.status(200);
+      });
+      const order = pm.response.json();
+      pm.test('Order payload contains id, orderCode, totalAmount, paymentMethod', function () {
+          pm.expect(order).to.have.property('id').that.is.a('number');
+          pm.expect(order).to.have.property('orderCode').that.match(/^HQ/);
+          pm.expect(order.paymentMethod).to.eql('COD');
+      });
+      pm.environment.set('createdOrderId', String(order.id));
+      pm.environment.set('createdOrderCode', order.orderCode);
+    language: text/javascript
+order: 2000

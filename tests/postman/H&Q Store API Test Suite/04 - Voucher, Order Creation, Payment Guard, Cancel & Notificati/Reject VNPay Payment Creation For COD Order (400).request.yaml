@@ -1,0 +1,21 @@
+$kind: http-request
+url: "{{baseUrl}}/payment/create-payment"
+method: POST
+headers:
+  Authorization: Bearer {{customerToken}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "orderId": {{createdOrderId}},
+      "amount": 1000
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('COD order rejected by VNPay create-payment (400 or 503 if sandbox unconfigured)', function () {
+          pm.expect([400, 503]).to.include(pm.response.code);
+      });
+    language: text/javascript
+order: 4000

@@ -418,7 +418,7 @@
                   "const order = pm.response.json();",
                   "pm.test('Order payload contains id, orderCode, totalAmount, paymentMethod', function () {",
                   "    pm.expect(order).to.have.property('id').that.is.a('number');",
-                  "    pm.expect(order).to.have.property('orderCode').that.startsWith('HQ');",
+                  "    pm.expect(order).to.have.property('orderCode').that.match(/^HQ/);",
                   "    pm.expect(order.paymentMethod).to.eql('COD');",
                   "});",
                   "pm.environment.set('createdOrderId', String(order.id));",
@@ -451,11 +451,11 @@
                   "pm.test('Order detail returns 200', function () {",
                   "    pm.response.to.have.status(200);",
                   "});",
-                  "const data = pm.response.json();",
+                  "const orderData = pm.response.json();",
                   "pm.test('Order starts in Pending + Unpaid state', function () {",
-                  "    pm.expect(data.status).to.eql('Pending');",
-                  "    pm.expect(data.paymentStatus).to.eql('Unpaid');",
-                  "    pm.expect(data.items).to.be.an('array').and.not.empty;",
+                  "    pm.expect(orderData.status).to.eql('Pending');",
+                  "    pm.expect(orderData.paymentStatus).to.eql('Unpaid');",
+                  "    pm.expect(orderData.items).to.be.an('array').and.not.empty;",
                   "});"
                 ]
               }

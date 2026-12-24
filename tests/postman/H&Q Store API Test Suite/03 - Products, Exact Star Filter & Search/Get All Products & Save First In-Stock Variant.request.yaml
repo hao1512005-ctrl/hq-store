@@ -1,0 +1,25 @@
+$kind: http-request
+url: "{{baseUrl}}/Products"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status code is 200', function () {
+          pm.response.to.have.status(200);
+      });
+      const products = pm.response.json();
+      pm.test('Products payload is an array with variants', function () {
+          pm.expect(products).to.be.an('array').and.not.empty;
+          pm.expect(products[0]).to.have.property('id');
+          pm.expect(products[0]).to.have.property('name');
+          pm.expect(products[0]).to.have.property('variants').that.is.an('array');
+      });
+      for (const p of products) {
+          const available = (p.variants || []).find(v => v.stockQuantity > 0);
+          if (available) {
+              pm.environment.set('variantId', String(available.id));
+              break;
+          }
+      }
+    language: text/javascript
+order: 1000

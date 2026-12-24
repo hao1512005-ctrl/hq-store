@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/Products?search={{searchKeyword}}"
+method: GET
+queryParams:
+  search: "{{searchKeyword}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Search returns 200 and array', function () {
+          pm.response.to.have.status(200);
+          pm.expect(pm.response.json()).to.be.an('array');
+      });
+    language: text/javascript
+order: 5000

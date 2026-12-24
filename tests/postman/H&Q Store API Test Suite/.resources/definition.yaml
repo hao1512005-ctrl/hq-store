@@ -1,0 +1,10 @@
+$kind: collection
+description: "Bộ API Test Collection cho H&Q Store: Auth & Token hết hạn, RBAC & IDOR, Lọc sao/Tìm kiếm, Đặt hàng - Voucher - Hủy đơn - Thông báo."
+variables:
+  baseUrl: http://localhost:5157/api
+  customerEmail: customer@example.com
+  customerPassword: "123456"
+  otherUserId: "9999"
+  variantId: "1"
+  searchKeyword: Ao
+  expiredToken: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6IjEiLCJleHAiOjE1MTYyMzkwMjJ9.invalidExpiredSignature

@@ -30,6 +30,16 @@ public class RatingFilterTests
             .ToList();
     }
 
+    private static List<(int Id, int Rating)> ExtractIdAndRatings(IActionResult actionResult)
+    {
+        var ok = Assert.IsType<OkObjectResult>(actionResult);
+        var json = JsonSerializer.Serialize(ok.Value);
+        using var doc = JsonDocument.Parse(json);
+        return doc.RootElement.EnumerateArray()
+            .Select(el => (el.GetProperty("Id").GetInt32(), el.GetProperty("Rating").GetInt32()))
+            .ToList();
+    }
+
     [Fact]
     public async Task GetProducts_FiltersByExactRoundedStarRating_WithoutMergingHigherStars()
     {
@@ -84,10 +94,13 @@ public class RatingFilterTests
 
         var controller = new ReviewsController(context);
 
-        var fourStarIds = ExtractIds(await controller.GetByRating(4));
-        Assert.Equal(new[] { 2 }, fourStarIds);
+        var fourStarReviews = ExtractIdAndRatings(await controller.GetByRating(4));
+        Assert.Equal(new[] { (2, 4) }, fourStarReviews);
 
-        var fiveStarIds = ExtractIds(await controller.GetByRating(5));
-        Assert.Equal(new[] { 3 }, fiveStarIds);
+        var fiveStarReviews = ExtractIdAndRatings(await controller.GetByRating(5));
+        Assert.Equal(new[] { (3, 5) }, fiveStarReviews);
+
+        var allReviews = ExtractIdAndRatings(await controller.GetAll());
+        Assert.Equal(new[] { (1, 3), (2, 4), (3, 5) }, allReviews.OrderBy(r => r.Id));
     }
 }

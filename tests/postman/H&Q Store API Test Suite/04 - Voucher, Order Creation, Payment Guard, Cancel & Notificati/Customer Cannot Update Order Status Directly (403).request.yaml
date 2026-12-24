@@ -1,0 +1,20 @@
+$kind: http-request
+url: "{{baseUrl}}/orders/{{createdOrderId}}/status"
+method: PUT
+headers:
+  Authorization: Bearer {{customerToken}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "status": "Success"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Customer blocked from Admin status update with 403', function () {
+          pm.response.to.have.status(403);
+      });
+    language: text/javascript
+order: 5000

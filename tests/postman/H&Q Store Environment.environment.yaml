@@ -1,0 +1,22 @@
+name: H&Q Store Environment
+values:
+  - key: baseUrl
+    value: 'http://localhost:5157/api'
+  - key: customerEmail
+    value: customer@example.com
+  - key: customerPassword
+    value: '123456'
+  - key: customerToken
+    value: ''
+  - key: customerId
+    value: ''
+  - key: otherUserId
+    value: '9999'
+  - key: variantId
+    value: '1'
+  - key: searchKeyword
+    value: Ao
+  - key: createdOrderId
+    value: ''
+  - key: createdOrderCode
+    value: ''

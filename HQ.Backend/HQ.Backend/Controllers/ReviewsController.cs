@@ -19,47 +19,39 @@ namespace HQ.Backend.Controllers
             _context = context;
         }
 
-        [HttpGet]
-        public async Task<IActionResult> GetAll()
+        private Task<List<ReviewItemDto>> QueryReviewsWithUsersAsync(IQueryable<Review> query)
         {
-            var reviews = await _context.Reviews
+            return query
                 .Join(_context.Users,
                     r => r.UserId,
                     u => u.Id,
-                    (r, u) => new {
-                        r.Id,
-                        r.UserId,
-                        r.ProductId,
-                        r.Rating,
-                        r.Comment,
-                        r.CreatedAt,
-                        userName = u.FullName
+                    (r, u) => new ReviewItemDto
+                    {
+                        Id = r.Id,
+                        UserId = r.UserId,
+                        ProductId = r.ProductId,
+                        // Cast/coalesce prevents MySqlConnector from reading TINYINT(1) ratings (1..5) as boolean 1
+                        Rating = r.Rating ?? 0,
+                        Comment = r.Comment,
+                        CreatedAt = r.CreatedAt,
+                        UserName = u.FullName
                     })
                 .OrderByDescending(r => r.CreatedAt)
                 .ToListAsync();
+        }
 
+        [HttpGet]
+        public async Task<IActionResult> GetAll()
+        {
+            var reviews = await QueryReviewsWithUsersAsync(_context.Reviews);
             return Ok(reviews);
         }
 
         [HttpGet("product/{productId}")]
         public async Task<IActionResult> GetByProduct(int productId)
         {
-            var reviews = await _context.Reviews
-                .Where(r => r.ProductId == productId)
-                .Join(_context.Users,
-                    r => r.UserId,
-                    u => u.Id,
-                    (r, u) => new {
-                        r.Id,
-                        r.UserId,
-                        r.ProductId,
-                        r.Rating,
-                        r.Comment,
-                        r.CreatedAt,
-                        userName = u.FullName
-                    })
-                .OrderByDescending(r => r.CreatedAt)
-                .ToListAsync();
+            var reviews = await QueryReviewsWithUsersAsync(
+                _context.Reviews.Where(r => r.ProductId == productId));
 
             return Ok(reviews);
         }
@@ -72,24 +64,21 @@ namespace HQ.Backend.Controllers
                 return BadRequest("Rating must be between 1 and 5");
             }
 
-            var reviews = await _context.Reviews
-                .Where(r => r.Rating == rating)
-                .Join(_context.Users,
-                    r => r.UserId,
-                    u => u.Id,
-                    (r, u) => new {
-                        r.Id,
-                        r.UserId,
-                        r.ProductId,
-                        r.Rating,
-                        r.Comment,
-                        r.CreatedAt,
-                        userName = u.FullName
-                    })
-                .OrderByDescending(r => r.CreatedAt)
-                .ToListAsync();
+            var reviews = await QueryReviewsWithUsersAsync(
+                _context.Reviews.Where(r => r.Rating == rating));
 
             return Ok(reviews);
+        }
+
+        private sealed class ReviewItemDto
+        {
+            public int Id { get; set; }
+            public int UserId { get; set; }
+            public int ProductId { get; set; }
+            public int Rating { get; set; }
+            public string? Comment { get; set; }
+            public DateTime CreatedAt { get; set; }
+            public string UserName { get; set; } = string.Empty;
         }
 
         [Authorize]

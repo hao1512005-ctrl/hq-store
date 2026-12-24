@@ -1,0 +1,13 @@
+$kind: http-request
+url: "{{baseUrl}}/Auth/verify-admin/{{customerId}}"
+method: GET
+headers:
+  Authorization: Bearer {{customerToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Customer receives 403 Forbidden on /Auth/verify-admin', function () {
+          pm.response.to.have.status(403);
+      });
+    language: text/javascript
+order: 2000

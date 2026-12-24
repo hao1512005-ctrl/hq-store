@@ -1,0 +1,20 @@
+$kind: http-request
+name: Verify Created Order Detail (Pending / Unpaid)
+url: "{{baseUrl}}/orders/{{createdOrderId}}"
+method: GET
+headers:
+  Authorization: Bearer {{customerToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Order detail returns 200', function () {
+          pm.response.to.have.status(200);
+      });
+      const orderData = pm.response.json();
+      pm.test('Order starts in Pending + Unpaid state', function () {
+          pm.expect(orderData.status).to.eql('Pending');
+          pm.expect(orderData.paymentStatus).to.eql('Unpaid');
+          pm.expect(orderData.items).to.be.an('array').and.not.empty;
+      });
+    language: text/javascript
+order: 3000

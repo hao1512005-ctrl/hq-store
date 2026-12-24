@@ -179,6 +179,22 @@ if (!app.Environment.IsEnvironment("Testing"))
 #pragma warning restore EF1002
                 }
             }
+
+            using var reviewRatingTypeCmd = conn.CreateCommand();
+            reviewRatingTypeCmd.CommandText = @"
+                SELECT COUNT(*)
+                FROM INFORMATION_SCHEMA.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE()
+                  AND TABLE_NAME = 'reviews'
+                  AND COLUMN_NAME = 'rating'
+                  AND DATA_TYPE = 'tinyint';";
+            if (Convert.ToInt32(reviewRatingTypeCmd.ExecuteScalar() ?? 0) > 0)
+            {
+                db.Database.ExecuteSqlRaw(@"
+                    ALTER TABLE `reviews`
+                    MODIFY COLUMN `rating` INT NULL;
+                ");
+            }
         }
         catch
         {

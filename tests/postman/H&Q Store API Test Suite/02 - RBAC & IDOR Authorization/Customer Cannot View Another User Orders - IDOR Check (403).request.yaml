@@ -1,0 +1,13 @@
+$kind: http-request
+url: "{{baseUrl}}/orders/user/{{otherUserId}}"
+method: GET
+headers:
+  Authorization: Bearer {{customerToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('IDOR blocked with 403 Forbidden', function () {
+          pm.response.to.have.status(403);
+      });
+    language: text/javascript
+order: 3000

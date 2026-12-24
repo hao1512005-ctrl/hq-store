@@ -1,0 +1,16 @@
+$kind: http-request
+url: "{{baseUrl}}/Products?rating=4"
+method: GET
+queryParams:
+  rating: "4"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status code is 200', function () {
+          pm.response.to.have.status(200);
+      });
+      pm.test('Response is an array of matching products', function () {
+          pm.expect(pm.response.json()).to.be.an('array');
+      });
+    language: text/javascript
+order: 2000

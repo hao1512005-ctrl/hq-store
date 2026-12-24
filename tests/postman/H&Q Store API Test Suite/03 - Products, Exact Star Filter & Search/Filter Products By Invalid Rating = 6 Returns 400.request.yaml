@@ -1,0 +1,13 @@
+$kind: http-request
+url: "{{baseUrl}}/Products?rating=6"
+method: GET
+queryParams:
+  rating: "6"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Invalid rating query returns 400 Bad Request', function () {
+          pm.response.to.have.status(400);
+      });
+    language: text/javascript
+order: 3000

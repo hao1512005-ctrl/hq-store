@@ -1,0 +1,16 @@
+$kind: http-request
+url: "{{baseUrl}}/notifications"
+method: GET
+headers:
+  Authorization: Bearer {{expiredToken}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Expired JWT returns 401 Unauthorized', function () {
+          pm.response.to.have.status(401);
+      });
+      pm.test('WWW-Authenticate header present on JWT failure', function () {
+          pm.expect(pm.response.headers.has('WWW-Authenticate')).to.be.true;
+      });
+    language: text/javascript
+order: 4000
