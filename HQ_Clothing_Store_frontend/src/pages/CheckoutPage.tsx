@@ -245,6 +245,8 @@ const CheckoutPage = () => {
       );
       const savedOrder = response.data;
       const authoritativeTotal = savedOrder.totalAmount ?? totalAfterDiscount;
+      sessionStorage.removeItem("selectedPromo");
+      window.dispatchEvent(new Event("cartUpdated"));
 
       if (paymentMethod === "vnpay") {
         const paymentRes = await axios.post(

@@ -277,10 +277,10 @@ namespace HQ.Backend.Controllers
                     await _context.SaveChangesAsync();
                     await transaction.CommitAsync();
 
-                    // Chỉ xóa giỏ hàng SAU KHI DB transaction thanh toán đã commit hoàn tất
-                    if (order.UserId.HasValue)
+                    // Chỉ trừ/xóa giỏ hàng SAU KHI DB transaction thanh toán đã commit hoàn tất
+                    if (await CartOrderSyncHelper.DeductOrderedCartItemsOnceAsync(_context, order))
                     {
-                        await ClearOrderedCartItemsAsync(order.UserId.Value, order.Id);
+                        await _context.SaveChangesAsync();
                     }
 
                     return Ok(new { RspCode = "00", Message = "Confirm Success" });
@@ -317,27 +317,6 @@ namespace HQ.Backend.Controllers
             {
                 Console.WriteLine("[VNPay IPN Error]: " + ex.Message);
                 return StatusCode(500, new { RspCode = "99", Message = "Internal Error" });
-            }
-        }
-
-        private async Task ClearOrderedCartItemsAsync(int userId, int orderId)
-        {
-            var cart = await _context.Carts.FirstOrDefaultAsync(c => c.UserId == userId);
-            if (cart == null) return;
-
-            var orderedVariantIds = await _context.OrderItems
-                .Where(oi => oi.OrderId == orderId)
-                .Select(oi => oi.VariantId)
-                .ToListAsync();
-
-            var cartItemsToRemove = await _context.CartItems
-                .Where(ci => ci.CartId == cart.Id && orderedVariantIds.Contains(ci.VariantId))
-                .ToListAsync();
-
-            if (cartItemsToRemove.Any())
-            {
-                _context.CartItems.RemoveRange(cartItemsToRemove);
-                await _context.SaveChangesAsync();
             }
         }
 

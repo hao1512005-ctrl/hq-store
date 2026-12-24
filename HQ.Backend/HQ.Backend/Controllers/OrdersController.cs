@@ -89,25 +89,6 @@ namespace HQ.Backend.Controllers
             }
         }
 
-        private async Task ClearOrderedCartItemsAsync(int userId, int orderId)
-        {
-            var cart = await _context.Carts.FirstOrDefaultAsync(c => c.UserId == userId);
-            if (cart == null) return;
-
-            var orderedVariantIds = await _context.OrderItems
-                .Where(oi => oi.OrderId == orderId)
-                .Select(oi => oi.VariantId)
-                .ToListAsync();
-
-            var cartItemsToRemove = await _context.CartItems
-                .Where(ci => ci.CartId == cart.Id && orderedVariantIds.Contains(ci.VariantId))
-                .ToListAsync();
-
-            if (cartItemsToRemove.Any())
-            {
-                _context.CartItems.RemoveRange(cartItemsToRemove);
-            }
-        }
 
         [Authorize]
         [HttpPost("create")]
@@ -173,12 +154,14 @@ namespace HQ.Backend.Controllers
 
                 // Kiểm tra và tính lại voucher từ DB (không tin tổng tiền từ frontend)
                 decimal discountAmount = 0m;
+                string? appliedPromoCode = null;
                 if (!string.IsNullOrWhiteSpace(request.PromoCode))
                 {
                     var now = DateTime.Now;
                     var promoCode = request.PromoCode.Trim();
+                    var normalizedPromoCode = promoCode.ToLower();
                     var promotion = await _context.Promotions
-                        .FirstOrDefaultAsync(p => p.Code == promoCode && p.Status == 1 && p.StartDate <= now && p.EndDate >= now);
+                        .FirstOrDefaultAsync(p => p.Code.ToLower() == normalizedPromoCode && p.Status == 1 && p.StartDate <= now && p.EndDate >= now);
 
                     if (promotion == null)
                     {
@@ -186,6 +169,13 @@ namespace HQ.Backend.Controllers
                         return BadRequest(new { message = "Mã giảm giá không hợp lệ hoặc đã hết hạn!" });
                     }
 
+                    if (!await PromotionEligibilityHelper.IsEligibleForPromotionAsync(_context, promotion.Code, effectiveUserId))
+                    {
+                        await transaction.RollbackAsync();
+                        return BadRequest(new { message = PromotionEligibilityHelper.FirstOrderPromoRejectedMessage });
+                    }
+
+                    appliedPromoCode = promotion.Code;
                     discountAmount = promotion.DiscountType == "Percentage"
                         ? Math.Round(subtotal * promotion.DiscountValue / 100m, 0, MidpointRounding.AwayFromZero)
                         : Math.Min(promotion.DiscountValue, subtotal);
@@ -204,6 +194,7 @@ namespace HQ.Backend.Controllers
                     Phone = request.Phone,
                     Address = request.Address,
                     TotalAmount = finalTotal,
+                    PromoCode = appliedPromoCode,
                     OrderCode = orderCode,
                     Status = "Pending",
                     PaymentMethod = paymentMethod,
@@ -223,6 +214,7 @@ namespace HQ.Backend.Controllers
                 _context.OrderItems.AddRange(orderItems);
                 await _context.SaveChangesAsync();
 
+                await CartOrderSyncHelper.DeductOrderedCartItemsOnceAsync(_context, order, orderItems);
                 OrderNotificationHelper.AddOrderCreatedNotification(_context, order);
                 await _context.SaveChangesAsync();
 
@@ -275,7 +267,7 @@ namespace HQ.Backend.Controllers
             }
 
             using var dbTransaction = await _context.Database.BeginTransactionAsync();
-            var confirmedOrderIdsForCartClear = new List<(int UserId, int OrderId)>();
+            var confirmedOrdersForCartSync = new List<Order>();
             try
             {
                 foreach (var transaction in request.data)
@@ -388,21 +380,29 @@ namespace HQ.Backend.Controllers
 
                     if (matchedOrder.UserId.HasValue)
                     {
-                        confirmedOrderIdsForCartClear.Add((matchedOrder.UserId.Value, matchedOrder.Id));
+                        confirmedOrdersForCartSync.Add(matchedOrder);
                     }
                 }
 
                 await _context.SaveChangesAsync();
                 await dbTransaction.CommitAsync();
 
-                // Chỉ xóa giỏ hàng SAU KHI DB transaction thanh toán đã commit hoàn tất
-                if (confirmedOrderIdsForCartClear.Any())
+                // Chỉ trừ/xóa giỏ hàng SAU KHI DB transaction thanh toán đã commit hoàn tất
+                if (confirmedOrdersForCartSync.Any())
                 {
-                    foreach (var (userId, orderId) in confirmedOrderIdsForCartClear)
+                    bool anyCartUpdated = false;
+                    foreach (var syncedOrder in confirmedOrdersForCartSync)
                     {
-                        await ClearOrderedCartItemsAsync(userId, orderId);
+                        if (await CartOrderSyncHelper.DeductOrderedCartItemsOnceAsync(_context, syncedOrder))
+                        {
+                            anyCartUpdated = true;
+                        }
                     }
-                    await _context.SaveChangesAsync();
+
+                    if (anyCartUpdated)
+                    {
+                        await _context.SaveChangesAsync();
+                    }
                 }
 
                 return Ok(new { error = 0, message = "Xử lý thành công" });
@@ -604,10 +604,7 @@ namespace HQ.Backend.Controllers
                 {
                     // Không tự động đánh dấu PaymentStatus = "Paid" khi Admin chuyển trạng thái giao hàng sang Success.
                     // QR/VNPay chỉ được Paid qua callback hợp lệ từ provider; COD chỉ Paid qua endpoint xác nhận thu tiền.
-                    if (order.UserId.HasValue)
-                    {
-                        await ClearOrderedCartItemsAsync(order.UserId.Value, order.Id);
-                    }
+                    await CartOrderSyncHelper.DeductOrderedCartItemsOnceAsync(_context, order);
                 }
 
                 order.Status = targetStatus;

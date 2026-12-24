@@ -232,6 +232,12 @@ public class Order
 
     [Column("payment_date")]
     public DateTime? PaymentDate { get; set; }
+
+    [Column("cart_deducted")]
+    public bool CartDeducted { get; set; } = false;
+
+    [Column("promo_code")]
+    public string? PromoCode { get; set; }
 }
 
 [Table("order_items")]

@@ -168,6 +168,16 @@ const CartPage = () => {
       .then((data) => {
         if (!cancelled) {
           setPromotions(data);
+          const storedPromo = readInitialPromo();
+          if (
+            storedPromo?.code?.trim().toUpperCase() === "WELCOME2026" &&
+            !data.some((p) => p.code.trim().toUpperCase() === "WELCOME2026")
+          ) {
+            setPromoCode("");
+            setPromoResult(null);
+            setPromoMessage("");
+            sessionStorage.removeItem("selectedPromo");
+          }
         }
       })
       .catch((err) => {

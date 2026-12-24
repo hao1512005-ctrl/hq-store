@@ -92,6 +92,7 @@ const PaymentPage = () => {
   };
 
   const handleFinish = () => {
+    window.dispatchEvent(new Event("cartUpdated"));
     toast.success(
       "Cảm ơn bạn! Đơn hàng sẽ được xử lý sau khi chúng tôi xác nhận thanh toán."
     );

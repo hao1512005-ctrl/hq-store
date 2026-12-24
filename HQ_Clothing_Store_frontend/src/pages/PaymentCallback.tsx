@@ -36,6 +36,7 @@ const PaymentCallback = () => {
         onUpdate: (nextResult) => {
           if (nextResult.state === "paid") {
             sessionStorage.removeItem("selectedPromo");
+            window.dispatchEvent(new Event("cartUpdated"));
           }
           setResult(nextResult);
         },

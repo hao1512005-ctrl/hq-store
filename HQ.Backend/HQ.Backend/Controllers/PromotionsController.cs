@@ -1,10 +1,12 @@
 using HQ.Backend.Data;
 using HQ.Backend.Models;
+using HQ.Backend.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Globalization;
+using System.Security.Claims;
 
 namespace HQ.Backend.Controllers
 {
@@ -25,6 +27,12 @@ namespace HQ.Backend.Controllers
             _context = context;
         }
 
+        private int? GetCurrentUserId()
+        {
+            var claim = User?.FindFirstValue(ClaimTypes.NameIdentifier);
+            return int.TryParse(claim, out var id) ? id : null;
+        }
+
         [HttpGet]
         public async Task<IActionResult> GetPromotions([FromQuery] bool activeOnly = false)
         {
@@ -43,6 +51,15 @@ namespace HQ.Backend.Controllers
             if (!activeOnly)
             {
                 return Ok(promotions);
+            }
+
+            var currentUserId = GetCurrentUserId();
+            if (currentUserId.HasValue &&
+                await PromotionEligibilityHelper.HasPlacedActiveOrderAsync(_context, currentUserId.Value))
+            {
+                promotions = promotions
+                    .Where(p => !PromotionEligibilityHelper.IsWelcomePromoCode(p.Code))
+                    .ToList();
             }
 
             var activePromotions = promotions.Select(p => new
@@ -66,9 +83,10 @@ namespace HQ.Backend.Controllers
         [HttpGet("validate/{code}")]
         public async Task<IActionResult> ValidatePromotion(string code)
         {
+            var normalizedCode = (code ?? string.Empty).Trim().ToLower();
             var now = DateTime.Now;
             var promotion = await _context.Promotions
-                .Where(p => p.Status == 1 && p.StartDate <= now && p.EndDate >= now && p.Code == code)
+                .Where(p => p.Status == 1 && p.StartDate <= now && p.EndDate >= now && p.Code.ToLower() == normalizedCode)
                 .Select(p => new {
                     p.Code,
                     p.Description,
@@ -80,6 +98,12 @@ namespace HQ.Backend.Controllers
             if (promotion == null)
             {
                 return NotFound(new { message = "Mã giảm giá không hợp lệ hoặc đã hết hạn." });
+            }
+
+            var currentUserId = GetCurrentUserId();
+            if (!await PromotionEligibilityHelper.IsEligibleForPromotionAsync(_context, promotion.Code, currentUserId))
+            {
+                return BadRequest(new { message = PromotionEligibilityHelper.FirstOrderPromoRejectedMessage });
             }
 
             return Ok(promotion);

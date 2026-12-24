@@ -195,6 +195,47 @@ if (!app.Environment.IsEnvironment("Testing"))
                     MODIFY COLUMN `rating` INT NULL;
                 ");
             }
+
+            using var ordersTableCmd = conn.CreateCommand();
+            ordersTableCmd.CommandText = @"
+                SELECT COUNT(*)
+                FROM INFORMATION_SCHEMA.TABLES
+                WHERE TABLE_SCHEMA = DATABASE()
+                  AND TABLE_NAME = 'orders';";
+            var ordersTableExists = Convert.ToInt32(ordersTableCmd.ExecuteScalar() ?? 0) > 0;
+
+            if (ordersTableExists)
+            {
+                using var cartDeductedCmd = conn.CreateCommand();
+                cartDeductedCmd.CommandText = @"
+                    SELECT COUNT(*)
+                    FROM INFORMATION_SCHEMA.COLUMNS
+                    WHERE TABLE_SCHEMA = DATABASE()
+                      AND TABLE_NAME = 'orders'
+                      AND COLUMN_NAME = 'cart_deducted';";
+                if (Convert.ToInt32(cartDeductedCmd.ExecuteScalar() ?? 0) == 0)
+                {
+                    db.Database.ExecuteSqlRaw(@"
+                        ALTER TABLE `orders`
+                        ADD COLUMN `cart_deducted` TINYINT(1) NOT NULL DEFAULT 0;
+                    ");
+                }
+
+                using var promoCodeColCmd = conn.CreateCommand();
+                promoCodeColCmd.CommandText = @"
+                    SELECT COUNT(*)
+                    FROM INFORMATION_SCHEMA.COLUMNS
+                    WHERE TABLE_SCHEMA = DATABASE()
+                      AND TABLE_NAME = 'orders'
+                      AND COLUMN_NAME = 'promo_code';";
+                if (Convert.ToInt32(promoCodeColCmd.ExecuteScalar() ?? 0) == 0)
+                {
+                    db.Database.ExecuteSqlRaw(@"
+                        ALTER TABLE `orders`
+                        ADD COLUMN `promo_code` VARCHAR(50) NULL;
+                    ");
+                }
+            }
         }
         catch
         {
