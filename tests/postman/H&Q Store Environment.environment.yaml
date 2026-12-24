@@ -1,11 +1,11 @@
 name: H&Q Store Environment
 values:
   - key: baseUrl
-    value: 'http://localhost:5157/api'
+    value: 'https://api.nguyenhao151.id.vn/api'
   - key: customerEmail
-    value: customer@example.com
+    value: hao151151@gmail.com
   - key: customerPassword
-    value: '123456'
+    value: nguyennguyen
   - key: customerToken
     value: ''
   - key: customerId
