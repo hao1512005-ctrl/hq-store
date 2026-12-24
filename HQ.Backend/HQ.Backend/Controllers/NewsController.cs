@@ -22,7 +22,9 @@ namespace HQ.Backend.Controllers
         [HttpGet]
         public async Task<IActionResult> GetNews([FromQuery] string? search = null)
         {
-            var query = _context.News.AsQueryable();
+            var query = _context.News
+                .Where(n => n.IsPublished)
+                .AsQueryable();
 
             if (!string.IsNullOrWhiteSpace(search))
             {
@@ -51,6 +53,7 @@ namespace HQ.Backend.Controllers
         public async Task<IActionResult> GetNewsCategories()
         {
             var categories = await _context.News
+                .Where(n => n.IsPublished)
                 .Select(n => n.Category)
                 .Distinct()
                 .ToListAsync();
@@ -62,6 +65,7 @@ namespace HQ.Backend.Controllers
         public async Task<IActionResult> GetNewsTitles()
         {
             var titles = await _context.News
+                .Where(n => n.IsPublished)
                 .Select(n => new {
                     n.Id,
                     n.Title,
@@ -77,7 +81,7 @@ namespace HQ.Backend.Controllers
         public async Task<IActionResult> GetNewsById(int id)
         {
             var news = await _context.News
-                .Where(n => n.Id == id)
+                .Where(n => n.Id == id && n.IsPublished)
                 .Select(n => new {
                     n.Id,
                     n.Category,
@@ -114,6 +118,7 @@ namespace HQ.Backend.Controllers
                     Content = request.Content?.Trim(),
                     ImgUrl = request.ImgUrl?.Trim(),
                     PublishDate = request.PublishDate ?? DateTime.Now,
+                    IsPublished = request.IsPublished ?? true,
                     CreatedAt = DateTime.Now
                 };
 
@@ -123,6 +128,7 @@ namespace HQ.Backend.Controllers
                 return Ok(new { 
                     id = news.Id,
                     title = news.Title,
+                    isPublished = news.IsPublished,
                     message = "Tạo tin tức thành công" 
                 });
             }
@@ -149,6 +155,7 @@ namespace HQ.Backend.Controllers
                     n.Content,
                     n.ImgUrl,
                     n.PublishDate,
+                    n.IsPublished,
                     n.CreatedAt
                 })
                 .OrderByDescending(n => n.PublishDate)
@@ -176,6 +183,10 @@ namespace HQ.Backend.Controllers
                 news.Content = request.Content?.Trim();
                 news.ImgUrl = request.ImgUrl?.Trim();
                 news.PublishDate = request.PublishDate ?? news.PublishDate;
+                if (request.IsPublished.HasValue)
+                {
+                    news.IsPublished = request.IsPublished.Value;
+                }
 
                 _context.News.Update(news);
                 await _context.SaveChangesAsync();
@@ -183,6 +194,7 @@ namespace HQ.Backend.Controllers
                 return Ok(new { 
                     id = news.Id,
                     title = news.Title,
+                    isPublished = news.IsPublished,
                     message = "Cập nhật tin tức thành công"
                 });
             }

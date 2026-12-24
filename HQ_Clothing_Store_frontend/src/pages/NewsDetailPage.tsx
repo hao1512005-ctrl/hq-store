@@ -330,6 +330,7 @@ const NewsDetailPage = () => {
               <div className="aspect-video overflow-hidden rounded-2xl border border-neutral-200/80 bg-[#F2F1EC]">
                 <img
                   src={getSafeProductImage(news.img)}
+                  referrerPolicy="no-referrer"
                   onError={handleProductImageError}
                   alt={news.title}
                   className="h-full w-full object-cover"
@@ -400,6 +401,7 @@ const NewsDetailPage = () => {
                       >
                         <img
                           src={getSafeProductImage(product.imageUrl)}
+                          referrerPolicy="no-referrer"
                           onError={handleProductImageError}
                           alt={product.name}
                           className="h-16 w-14 shrink-0 rounded-lg border border-neutral-100 bg-[#F3F2EE] object-cover"

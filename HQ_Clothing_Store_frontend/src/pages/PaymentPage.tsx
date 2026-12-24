@@ -187,6 +187,7 @@ const PaymentPage = () => {
                   <div className="flex min-w-0 items-center gap-3.5">
                     <img
                       src={getSafeProductImage(item.image)}
+                      referrerPolicy="no-referrer"
                       onError={handleProductImageError}
                       alt={item.productName}
                       className="h-16 w-14 shrink-0 rounded-lg border border-neutral-100 bg-[#F3F2EE] object-cover"

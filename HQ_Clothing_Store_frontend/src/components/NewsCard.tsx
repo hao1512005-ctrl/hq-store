@@ -11,6 +11,7 @@ const NewsCard: React.FC<NewsCardProps & { id?: number }> = ({ id, category, tit
       <div className="h-56 overflow-hidden mb-4 relative rounded-xl bg-[#F5F5F5] border border-gray-100">
         <img
           src={getSafeProductImage(img)}
+          referrerPolicy="no-referrer"
           onError={handleProductImageError}
           alt={title}
           className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"

@@ -63,6 +63,18 @@ export interface MockNotification {
   createdAt: string;
 }
 
+export interface MockNews {
+  id: number;
+  category: string;
+  title: string;
+  description: string;
+  content: string;
+  imgUrl: string;
+  publishDate: string;
+  isPublished: boolean;
+  createdAt: string;
+}
+
 const PLACEHOLDER_SVG =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='400'%3E%3Crect width='100%25' height='100%25' fill='%23F3F2EE'/%3E%3C/svg%3E";
 
@@ -72,9 +84,11 @@ export interface MockBackendState {
   cartItems: MockCartItem[];
   orders: MockOrder[];
   notifications: MockNotification[];
+  news: MockNews[];
   nextCartItemId: number;
   nextOrderId: number;
   nextNotificationId: number;
+  nextNewsId: number;
 }
 
 export function createDefaultMockState(): MockBackendState {
@@ -146,9 +160,24 @@ export function createDefaultMockState(): MockBackendState {
     cartItems: [],
     orders: [],
     notifications: [],
+    news: [
+      {
+        id: 1,
+        category: "Phong cách",
+        title: "Cách bảo quản quần áo Linen luôn như mới",
+        description:
+          "Mẹo giặt và là ủi đồ Linen để giữ được độ bền và vẻ đẹp tự nhiên.",
+        content: "Hướng dẫn chi tiết chăm sóc sợi Linen tự nhiên tại nhà.",
+        imgUrl: "",
+        publishDate: "2026-06-25T00:00:00",
+        isPublished: true,
+        createdAt: "2026-06-25T00:00:00",
+      },
+    ],
     nextCartItemId: 1,
     nextOrderId: 500,
     nextNotificationId: 1,
+    nextNewsId: 2,
   };
 }
 
@@ -158,6 +187,24 @@ function jsonResponse(route: Route, status: number, data: unknown) {
     contentType: "application/json",
     body: JSON.stringify(data),
   });
+}
+
+export async function seedAdminSession(page: Page) {
+  const authPayload = {
+    message: "Đăng nhập thành công!",
+    token: "jwt-admin-1",
+    user: {
+      id: 1,
+      email: "admin@hqstore.vn",
+      full_name: "Quản Trị Viên",
+      role: "Admin",
+    },
+  };
+
+  await page.addInitScript((payload) => {
+    sessionStorage.setItem("auth", JSON.stringify(payload));
+    sessionStorage.setItem("userId", String(payload.user.id));
+  }, authPayload);
 }
 
 export async function seedCustomerSession(page: Page) {
@@ -284,22 +331,112 @@ export async function installMockApi(
     }
 
     if (subPath === "/news/titles" && method === "GET") {
-      return jsonResponse(route, 200, [
-        { id: 1, title: "Nghệ thuật tối giản 2026", category: "EDITORIAL" },
-      ]);
+      return jsonResponse(
+        route,
+        200,
+        state.news
+          .filter((n) => n.isPublished)
+          .map((n) => ({ id: n.id, title: n.title, category: n.category }))
+      );
+    }
+
+    if (subPath === "/news/admin/all" && method === "GET") {
+      if (!isAdmin) return jsonResponse(route, 403, { message: "Forbidden" });
+      return jsonResponse(route, 200, state.news);
+    }
+
+    if (subPath === "/news/admin/create" && method === "POST") {
+      if (!isAdmin) return jsonResponse(route, 403, { message: "Forbidden" });
+      const body = parseBody<{
+        title?: string;
+        category?: string;
+        description?: string;
+        content?: string;
+        imgUrl?: string;
+        publishDate?: string;
+        isPublished?: boolean;
+      }>();
+      const created: MockNews = {
+        id: state.nextNewsId++,
+        title: body.title || "",
+        category: body.category || "Tin tức",
+        description: body.description || "",
+        content: body.content || "",
+        imgUrl: body.imgUrl || PLACEHOLDER_SVG,
+        publishDate: body.publishDate || "2026-12-24",
+        isPublished: body.isPublished ?? true,
+        createdAt: new Date().toISOString(),
+      };
+      state.news.unshift(created);
+      return jsonResponse(route, 200, {
+        id: created.id,
+        title: created.title,
+        isPublished: created.isPublished,
+        message: "Tạo tin tức thành công",
+      });
+    }
+
+    const adminNewsUpdateMatch = subPath.match(/^\/news\/admin\/(\d+)$/);
+    if (adminNewsUpdateMatch && method === "PUT") {
+      if (!isAdmin) return jsonResponse(route, 403, { message: "Forbidden" });
+      const newsId = Number(adminNewsUpdateMatch[1]);
+      const existing = state.news.find((n) => n.id === newsId);
+      if (!existing) return jsonResponse(route, 404, { message: "Tin tức không tồn tại" });
+      const body = parseBody<{
+        title?: string;
+        category?: string;
+        description?: string;
+        content?: string;
+        imgUrl?: string;
+        publishDate?: string;
+        isPublished?: boolean;
+      }>();
+      if (body.title !== undefined) existing.title = body.title;
+      if (body.category !== undefined) existing.category = body.category;
+      if (body.description !== undefined) existing.description = body.description;
+      if (body.content !== undefined) existing.content = body.content;
+      if (body.imgUrl !== undefined) existing.imgUrl = body.imgUrl;
+      if (body.publishDate !== undefined) existing.publishDate = body.publishDate;
+      if (typeof body.isPublished === "boolean") existing.isPublished = body.isPublished;
+      return jsonResponse(route, 200, {
+        id: existing.id,
+        title: existing.title,
+        isPublished: existing.isPublished,
+        message: "Cập nhật tin tức thành công",
+      });
+    }
+
+    const newsDetailMatch = subPath.match(/^\/news\/(\d+)$/);
+    if (newsDetailMatch && method === "GET") {
+      const newsId = Number(newsDetailMatch[1]);
+      const article = state.news.find((n) => n.id === newsId && n.isPublished);
+      if (!article) return jsonResponse(route, 404, { message: "Không tìm thấy tin tức" });
+      return jsonResponse(route, 200, {
+        id: article.id,
+        category: article.category,
+        title: article.title,
+        date: "25/06/2026",
+        img: article.imgUrl,
+        desc: article.description,
+        content: article.content,
+      });
     }
 
     if (subPath === "/news" && method === "GET") {
-      return jsonResponse(route, 200, [
-        {
-          id: 1,
-          title: "Nghệ thuật tối giản 2026",
-          category: "EDITORIAL",
-          content: "Xu hướng thời trang tối giản hiện đại.",
-          date: "2026-12-20T00:00:00Z",
-          imageUrl: PLACEHOLDER_SVG,
-        },
-      ]);
+      return jsonResponse(
+        route,
+        200,
+        state.news
+          .filter((n) => n.isPublished)
+          .map((n) => ({
+            id: n.id,
+            category: n.category,
+            title: n.title,
+            date: "25/06",
+            img: n.imgUrl,
+            desc: n.description,
+          }))
+      );
     }
 
     if (subPath === "/reviews" && method === "GET") {

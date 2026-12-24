@@ -152,6 +152,7 @@ public class CreateNewsRequest
     public string? Content { get; set; }
     public string? ImgUrl { get; set; }
     public DateTime? PublishDate { get; set; }
+    public bool? IsPublished { get; set; }
 }
 
 public class UpdateNewsRequest
@@ -162,4 +163,5 @@ public class UpdateNewsRequest
     public string? Content { get; set; }
     public string? ImgUrl { get; set; }
     public DateTime? PublishDate { get; set; }
+    public bool? IsPublished { get; set; }
 }

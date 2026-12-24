@@ -281,6 +281,7 @@ const ProductsPage = () => {
                                           <div className="w-full sm:w-40 aspect-3/4 rounded-xl overflow-hidden bg-gray-100 shrink-0">
                                             <img
                                               src={getSafeProductImage(item.imageUrl)}
+                                              referrerPolicy="no-referrer"
                                               onError={handleProductImageError}
                                               alt={item.name}
                                               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"

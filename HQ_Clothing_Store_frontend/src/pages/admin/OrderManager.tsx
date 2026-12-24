@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { toast } from "react-toastify";
 import {
@@ -19,6 +18,7 @@ import {
 } from "lucide-react";
 import AdminSidebar from "../../components/AdminSidebar";
 import AdminNotificationBell from "../../components/AdminNotificationBell";
+import AdminAvatarButton from "../../components/AdminAvatarButton";
 import {
   OrderDetailModal,
   OrderStatusUpdateModal,
@@ -81,26 +81,7 @@ function formatTimeAndDate(dateString?: string): { time: string; date: string } 
   return { time: `${hh}:${mm}`, date: `${dd}/${month}/${yyyy}` };
 }
 
-function getAdminInitial(): string {
-  try {
-    const raw = sessionStorage.getItem("auth");
-    if (!raw) return "A";
-    const parsed = JSON.parse(raw) as {
-      user?: { full_name?: string; fullName?: string; email?: string };
-    };
-    const name =
-      parsed.user?.full_name ||
-      parsed.user?.fullName ||
-      parsed.user?.email ||
-      "Admin";
-    return name.trim().charAt(0).toUpperCase() || "A";
-  } catch {
-    return "A";
-  }
-}
-
 const OrderManager = () => {
-  const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [orders, setOrders] = useState<Order[]>([]);
   const [orderDetailsById, setOrderDetailsById] = useState<Record<number, Order>>(
@@ -403,7 +384,6 @@ const OrderManager = () => {
     toast.success(`Đã xuất báo cáo ${filteredOrders.length} đơn hàng.`);
   };
 
-  const adminInitial = useMemo(() => getAdminInitial(), []);
   const rangeStart =
     filteredOrders.length === 0
       ? 0
@@ -464,14 +444,7 @@ const OrderManager = () => {
 
             <AdminNotificationBell pendingOrdersCount={statusCounts.pending} />
 
-            <button
-              type="button"
-              onClick={() => navigate("/admin/profile")}
-              title="Tài khoản quản trị"
-              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-[#FAF9F6] border border-[#EAE8E3] text-xs font-bold text-[#141414] transition hover:border-[#141414]"
-            >
-              {adminInitial}
-            </button>
+            <AdminAvatarButton />
           </div>
         </header>
 
@@ -872,6 +845,7 @@ const OrderManager = () => {
                                 <div className="flex items-center gap-2.5">
                                   <img
                                     src={getSafeProductImage(firstItem.image)}
+                                    referrerPolicy="no-referrer"
                                     onError={handleProductImageError}
                                     alt={
                                       firstItem.productName ||

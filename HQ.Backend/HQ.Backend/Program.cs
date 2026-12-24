@@ -118,6 +118,72 @@ if (!app.Environment.IsEnvironment("Testing"))
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
             ");
         }
+
+        try
+        {
+            var conn = db.Database.GetDbConnection();
+            if (conn.State != System.Data.ConnectionState.Open)
+            {
+                conn.Open();
+            }
+
+            using var tableCmd = conn.CreateCommand();
+            tableCmd.CommandText = @"
+                SELECT COUNT(*)
+                FROM INFORMATION_SCHEMA.TABLES
+                WHERE TABLE_SCHEMA = DATABASE()
+                  AND TABLE_NAME = 'news';";
+            var newsTableExists = Convert.ToInt32(tableCmd.ExecuteScalar() ?? 0) > 0;
+
+            if (newsTableExists)
+            {
+                using var colCmd = conn.CreateCommand();
+                colCmd.CommandText = @"
+                    SELECT COUNT(*)
+                    FROM INFORMATION_SCHEMA.COLUMNS
+                    WHERE TABLE_SCHEMA = DATABASE()
+                      AND TABLE_NAME = 'news'
+                      AND COLUMN_NAME = 'is_published';";
+                var colExists = Convert.ToInt32(colCmd.ExecuteScalar() ?? 0) > 0;
+
+                if (!colExists)
+                {
+                    db.Database.ExecuteSqlRaw(@"
+                        ALTER TABLE `news`
+                        ADD COLUMN `is_published` TINYINT(1) NOT NULL DEFAULT 1;
+                    ");
+                }
+            }
+
+            var columnUpgradeQueries = new[]
+            {
+                (
+                    CheckSql: "SELECT CHARACTER_MAXIMUM_LENGTH FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'products' AND COLUMN_NAME = 'image_url' AND DATA_TYPE = 'varchar';",
+                    AlterSql: "ALTER TABLE `products` MODIFY COLUMN `image_url` TEXT NULL;"
+                ),
+                (
+                    CheckSql: "SELECT CHARACTER_MAXIMUM_LENGTH FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'news' AND COLUMN_NAME = 'img_url' AND DATA_TYPE = 'varchar';",
+                    AlterSql: "ALTER TABLE `news` MODIFY COLUMN `img_url` TEXT NULL;"
+                )
+            };
+
+            foreach (var item in columnUpgradeQueries)
+            {
+                using var lenCmd = conn.CreateCommand();
+                lenCmd.CommandText = item.CheckSql;
+                var lenObj = lenCmd.ExecuteScalar();
+                if (lenObj != null && lenObj != DBNull.Value && Convert.ToInt64(lenObj) < 2000)
+                {
+#pragma warning disable EF1002
+                    db.Database.ExecuteSqlRaw(item.AlterSql);
+#pragma warning restore EF1002
+                }
+            }
+        }
+        catch
+        {
+            // Ignore schema helper failures on unsupported relational providers
+        }
     }
 }
 

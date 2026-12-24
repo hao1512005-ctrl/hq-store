@@ -16,6 +16,7 @@ import {
   User,
 } from "lucide-react";
 import AdminSidebar from "../../components/AdminSidebar";
+import AdminAvatarButton from "../../components/AdminAvatarButton";
 import { API_BASE } from "../../services/api";
 
 interface StoredAdminUser {
@@ -33,9 +34,6 @@ interface StoredAdminUser {
   avatar_url?: string;
   AvatarUrl?: string;
 }
-
-const DEFAULT_AVATAR =
-  "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=500&q=80";
 
 function readStoredAdmin(): StoredAdminUser | null {
   const auth = sessionStorage.getItem("auth");
@@ -130,6 +128,7 @@ const AdminProfile = () => {
           auth.user.phone = updatedUser.phone;
           auth.user.address = updatedUser.address;
           sessionStorage.setItem("auth", JSON.stringify(auth));
+          window.dispatchEvent(new Event("hq-admin-profile-updated"));
         }
       }
 
@@ -192,8 +191,6 @@ const AdminProfile = () => {
   const displayName = user.fullName || user.full_name || "Quản trị viên";
   const displayPhone = user.phone || user.Phone || "Chưa cập nhật";
   const displayAddress = user.address || user.Address || "Chưa cập nhật";
-  const avatarSrc =
-    user.avatar || user.avatar_url || user.AvatarUrl || DEFAULT_AVATAR;
 
   return (
     <div className="flex h-screen overflow-hidden bg-[#FAF9F6] font-sans text-[#141414]">
@@ -242,18 +239,7 @@ const AdminProfile = () => {
             {/* Left Admin Summary Card */}
             <aside className="rounded-2xl border border-[#EAE8E3] bg-white p-6 shadow-2xs lg:col-span-4">
               <div className="flex flex-col items-center text-center">
-                <div className="h-24 w-24 overflow-hidden rounded-full border-2 border-[#EAE8E3] bg-[#FAF9F6]">
-                  <img
-                    src={avatarSrc}
-                    alt={displayName}
-                    onError={(event) => {
-                      if (event.currentTarget.src !== DEFAULT_AVATAR) {
-                        event.currentTarget.src = DEFAULT_AVATAR;
-                      }
-                    }}
-                    className="h-full w-full object-cover"
-                  />
-                </div>
+                <AdminAvatarButton size="lg" interactive={false} />
 
                 <h2 className="mt-4 text-lg font-extrabold tracking-tight text-[#141414]">
                   {displayName}

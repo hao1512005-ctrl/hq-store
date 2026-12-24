@@ -6,6 +6,8 @@ import { newsController } from "../services/controller";
 import {
   getSafeProductImage,
   handleProductImageError,
+  handleProductImageLoad,
+  normalizeImageUrl,
 } from "../utils/imageFallback";
 
 export interface NewsFormData {
@@ -15,6 +17,7 @@ export interface NewsFormData {
   content: string;
   imgUrl: string;
   publishDate: string;
+  isPublished: boolean;
 }
 
 interface NewsModalProps {
@@ -22,7 +25,7 @@ interface NewsModalProps {
   editingNews: NewsManagerItem | null;
   formData: NewsFormData;
   onClose: () => void;
-  onFormChange: (field: string, value: string) => void;
+  onFormChange: (field: string, value: string | boolean) => void;
   onSave: () => Promise<void> | void;
   isSaving?: boolean;
 }
@@ -45,7 +48,11 @@ const NewsModalContent = ({
   isSaving = false,
 }: Omit<NewsModalProps, "isOpen">) => {
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [isPublished, setIsPublished] = useState(true);
+  const [failedPreviewUrl, setFailedPreviewUrl] = useState("");
+  const isPublished = formData.isPublished;
+  const previewImageUrl = normalizeImageUrl(formData.imgUrl);
+  const previewLoadFailed =
+    Boolean(previewImageUrl) && failedPreviewUrl === previewImageUrl;
 
   const categoryOptions = useMemo(() => {
     const current = formData.category?.trim();
@@ -260,11 +267,20 @@ const NewsModalContent = ({
                   : "border-[#EAE8E3] focus-within:border-[#141414]"
               }`}
             >
-              {formData.imgUrl.trim() && (
+              {previewImageUrl && (
                 <img
-                  src={getSafeProductImage(formData.imgUrl)}
+                  key={previewImageUrl}
+                  src={getSafeProductImage(previewImageUrl)}
                   alt="Xem trước ảnh bài viết"
-                  onError={handleProductImageError}
+                  referrerPolicy="no-referrer"
+                  onLoad={(event) => {
+                    handleProductImageLoad(event);
+                    setFailedPreviewUrl("");
+                  }}
+                  onError={(event) => {
+                    setFailedPreviewUrl(previewImageUrl);
+                    handleProductImageError(event);
+                  }}
                   className="h-8 w-8 shrink-0 rounded-lg border border-[#EAE8E3] bg-white object-cover"
                 />
               )}
@@ -276,10 +292,17 @@ const NewsModalContent = ({
                 className="w-full min-w-0 bg-transparent py-0.5 text-[13px] text-[#141414] placeholder:text-neutral-400 outline-none"
               />
             </div>
-            {errors.imgUrl && (
+            {errors.imgUrl ? (
               <p className="mt-1 text-[11px] font-medium text-red-600">
                 {errors.imgUrl}
               </p>
+            ) : (
+              previewLoadFailed && (
+                <p className="mt-1 text-[11px] font-medium text-amber-700">
+                  Không tải được ảnh xem trước từ link này — hãy kiểm tra link
+                  ảnh trực tiếp hoặc quyền chia sẻ công khai.
+                </p>
+              )
             )}
           </div>
 
@@ -289,7 +312,10 @@ const NewsModalContent = ({
               type="button"
               role="switch"
               aria-checked={isPublished}
-              onClick={() => setIsPublished((prev) => !prev)}
+              aria-label={
+                editingNews ? "Trạng thái xuất bản bài viết" : "Xuất bản ngay"
+              }
+              onClick={() => onFormChange("isPublished", !isPublished)}
               className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors ${
                 isPublished ? "bg-emerald-500" : "bg-neutral-300"
               }`}
@@ -301,21 +327,23 @@ const NewsModalContent = ({
               />
             </button>
             <div
-              onClick={() => setIsPublished((prev) => !prev)}
+              onClick={() => onFormChange("isPublished", !isPublished)}
               className="cursor-pointer select-none"
             >
               <p className="text-[13px] font-bold text-[#141414]">
-                {editingNews
-                  ? isPublished
+                {isPublished
+                  ? editingNews
                     ? "Đã xuất bản"
-                    : "Tạm ẩn bài viết"
-                  : "Xuất bản ngay"}
+                    : "Xuất bản ngay"
+                  : "Tạm ẩn bài viết"}
               </p>
-              {!editingNews && (
-                <p className="text-[11px] text-neutral-400">
-                  Hiển thị trên website ngay khi lưu
-                </p>
-              )}
+              <p className="text-[11px] text-neutral-400">
+                {isPublished
+                  ? editingNews
+                    ? "Bài viết đang hiển thị trên website"
+                    : "Hiển thị trên website ngay khi lưu"
+                  : "Lưu ở trạng thái ẩn, chưa hiển thị trên website"}
+              </p>
             </div>
           </div>
         </div>

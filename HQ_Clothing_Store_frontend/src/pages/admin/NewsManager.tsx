@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { toast } from "react-toastify";
 import {
@@ -20,17 +19,20 @@ import {
 } from "lucide-react";
 import AdminSidebar from "../../components/AdminSidebar";
 import AdminNotificationBell from "../../components/AdminNotificationBell";
+import AdminAvatarButton from "../../components/AdminAvatarButton";
 import NewsModal, { type NewsFormData } from "../../components/NewsModal";
 import { API_BASE, newsApi, type NewsManagerItem } from "../../services/api";
 import { newsController } from "../../services/controller";
 import {
   getSafeProductImage,
   handleProductImageError,
+  normalizeImageUrl,
 } from "../../utils/imageFallback";
 import { confirmDialog } from "../../utils/notify";
+import { getNewsStatusMeta, resolveNewsStatus } from "../../utils/newsStatus";
 import { normalizeSearchText } from "../../utils/productFilters";
 
-type NewsStatusFilter = "all" | "published" | "scheduled";
+type NewsStatusFilter = "all" | "published" | "hidden" | "scheduled";
 type NewsSortMode = "newest" | "oldest" | "title_asc";
 
 const ITEMS_PER_PAGE = 6;
@@ -42,33 +44,8 @@ const INITIAL_FORM: NewsFormData = {
   content: "",
   imgUrl: "",
   publishDate: new Date().toISOString().split("T")[0],
+  isPublished: true,
 };
-
-function getAdminInitial(): string {
-  try {
-    const raw = sessionStorage.getItem("auth");
-    if (!raw) return "A";
-    const parsed = JSON.parse(raw) as {
-      user?: { full_name?: string; fullName?: string; email?: string };
-    };
-    const name =
-      parsed.user?.full_name ||
-      parsed.user?.fullName ||
-      parsed.user?.email ||
-      "Admin";
-    return name.trim().charAt(0).toUpperCase() || "A";
-  } catch {
-    return "A";
-  }
-}
-
-function isArticlePublished(publishDate: string): boolean {
-  const parsed = new Date(publishDate);
-  if (Number.isNaN(parsed.getTime())) return true;
-  const endOfToday = new Date();
-  endOfToday.setHours(23, 59, 59, 999);
-  return parsed <= endOfToday;
-}
 
 function estimateReadMinutes(content?: string, description?: string): number {
   const text = `${description || ""} ${content || ""}`.trim();
@@ -110,7 +87,6 @@ function extractApiError(error: unknown, fallback: string): string {
 }
 
 const NewsManager = () => {
-  const navigate = useNavigate();
   const [news, setNews] = useState<NewsManagerItem[]>([]);
   const [pendingOrdersCount, setPendingOrdersCount] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -205,9 +181,10 @@ const NewsManager = () => {
         return false;
       }
 
-      const published = isArticlePublished(item.publishDate);
-      if (statusFilter === "published" && !published) return false;
-      if (statusFilter === "scheduled" && published) return false;
+      const articleStatus = resolveNewsStatus(item);
+      if (statusFilter !== "all" && articleStatus !== statusFilter) {
+        return false;
+      }
 
       if (normalizedQuery) {
         const haystacks = [
@@ -263,12 +240,14 @@ const NewsManager = () => {
         content: item.content || "",
         imgUrl: item.imgUrl || "",
         publishDate: (item.publishDate || "").split("T")[0],
+        isPublished: item.isPublished ?? true,
       });
     } else {
       setEditingNews(null);
       setFormData({
         ...INITIAL_FORM,
         publishDate: new Date().toISOString().split("T")[0],
+        isPublished: true,
       });
     }
     setShowModal(true);
@@ -295,8 +274,9 @@ const NewsManager = () => {
         category: formData.category.trim(),
         description: formData.description.trim(),
         content: formData.content.trim(),
-        imgUrl: formData.imgUrl.trim() || undefined,
+        imgUrl: normalizeImageUrl(formData.imgUrl) || undefined,
         publishDate: formData.publishDate,
+        isPublished: formData.isPublished,
       };
 
       if (editingNews) {
@@ -337,7 +317,7 @@ const NewsManager = () => {
     }
   };
 
-  const handleFormChange = (field: string, value: string) => {
+  const handleFormChange = (field: string, value: string | boolean) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
@@ -349,7 +329,6 @@ const NewsManager = () => {
     setCurrentPage(1);
   };
 
-  const adminInitial = useMemo(() => getAdminInitial(), []);
   const rangeStart =
     filteredNews.length === 0
       ? 0
@@ -411,14 +390,7 @@ const NewsManager = () => {
 
             <AdminNotificationBell pendingOrdersCount={pendingOrdersCount} />
 
-            <button
-              type="button"
-              onClick={() => navigate("/admin/profile")}
-              title="Tài khoản quản trị"
-              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-linear-to-br from-rose-200 to-amber-100 text-xs font-bold text-[#141414] ring-1 ring-[#EAE8E3] transition hover:opacity-90"
-            >
-              {adminInitial}
-            </button>
+            <AdminAvatarButton />
           </div>
         </header>
 
@@ -539,6 +511,7 @@ const NewsManager = () => {
                   >
                     <option value="all">Tất cả</option>
                     <option value="published">Đã xuất bản</option>
+                    <option value="hidden">Tạm ẩn</option>
                     <option value="scheduled">Lên lịch</option>
                   </select>
                   <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-500" />
@@ -625,7 +598,9 @@ const NewsManager = () => {
               <>
                 <section className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
                   {paginatedNews.map((item) => {
-                    const published = isArticlePublished(item.publishDate);
+                    const statusMeta = getNewsStatusMeta(
+                      resolveNewsStatus(item)
+                    );
                     const readMinutes = estimateReadMinutes(
                       item.content,
                       item.description
@@ -641,6 +616,7 @@ const NewsManager = () => {
                           <img
                             src={getSafeProductImage(item.imgUrl)}
                             alt={item.title}
+                            referrerPolicy="no-referrer"
                             onError={handleProductImageError}
                             className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
                           />
@@ -677,13 +653,9 @@ const NewsManager = () => {
                           {/* Footer Status + Actions */}
                           <div className="mt-4 flex items-center justify-between gap-2 border-t border-[#EAE8E3] pt-3">
                             <span
-                              className={`inline-block rounded-full px-3 py-0.5 text-[11px] font-bold whitespace-nowrap ${
-                                published
-                                  ? "border border-emerald-200/80 bg-emerald-50 text-emerald-700"
-                                  : "border border-amber-200/80 bg-amber-50 text-amber-700"
-                              }`}
+                              className={`inline-block rounded-full px-3 py-0.5 text-[11px] font-bold whitespace-nowrap ${statusMeta.badgeClass}`}
                             >
-                              {published ? "Đã xuất bản" : "Lên lịch"}
+                              {statusMeta.label}
                             </span>
 
                             <div className="flex items-center gap-1.5">
@@ -824,6 +796,7 @@ const NewsManager = () => {
                 <img
                   src={getSafeProductImage(viewingNews.imgUrl)}
                   alt={viewingNews.title}
+                  referrerPolicy="no-referrer"
                   onError={handleProductImageError}
                   className="h-full w-full object-cover"
                 />

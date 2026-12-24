@@ -149,6 +149,7 @@ export const useCart = () => {
         variantId,
         quantity,
       });
+      window.dispatchEvent(new Event("cartUpdated"));
       return result;
     } catch (err: unknown) {
       throw new Error(getErrorMessage(err, "Lỗi khi thêm vào giỏ hàng"));

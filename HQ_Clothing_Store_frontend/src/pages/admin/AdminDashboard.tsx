@@ -27,6 +27,7 @@ import {
 } from "recharts";
 import AdminSidebar from "../../components/AdminSidebar";
 import AdminNotificationBell from "../../components/AdminNotificationBell";
+import AdminAvatarButton from "../../components/AdminAvatarButton";
 import { API_BASE } from "../../services/api";
 
 interface AdminOrderRecord {
@@ -141,24 +142,6 @@ function getOrderStatusBadge(status: string): { label: string; className: string
     label: "Đã hủy",
     className: "border border-red-200/80 bg-red-50 text-red-700",
   };
-}
-
-function getAdminInitial(): string {
-  try {
-    const raw = sessionStorage.getItem("auth");
-    if (!raw) return "A";
-    const parsed = JSON.parse(raw) as {
-      user?: { full_name?: string; fullName?: string; email?: string };
-    };
-    const name =
-      parsed.user?.full_name ||
-      parsed.user?.fullName ||
-      parsed.user?.email ||
-      "Admin";
-    return name.trim().charAt(0).toUpperCase() || "A";
-  } catch {
-    return "A";
-  }
 }
 
 const AdminDashboard = () => {
@@ -457,8 +440,6 @@ const AdminDashboard = () => {
     searchTerm,
   ]);
 
-  const adminInitial = useMemo(() => getAdminInitial(), []);
-
   return (
     <div className="flex h-screen overflow-hidden bg-[#FAF9F6] font-sans text-[#141414]">
       <AdminSidebar
@@ -510,14 +491,7 @@ const AdminDashboard = () => {
               pendingOrdersCount={metrics.pendingOrdersCount}
             />
 
-            <button
-              type="button"
-              onClick={() => navigate("/admin/profile")}
-              title="Tài khoản quản trị"
-              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-linear-to-br from-indigo-500 to-violet-600 text-xs font-bold text-white shadow-xs transition hover:opacity-90"
-            >
-              {adminInitial}
-            </button>
+            <AdminAvatarButton />
           </div>
         </header>
 

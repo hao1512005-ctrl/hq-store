@@ -14,11 +14,16 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "react-toastify";
-import { API_BASE } from "../services/api";
+import { API_BASE, productApi, type Category } from "../services/api";
 import {
   getSafeProductImage,
   handleProductImageError,
 } from "../utils/imageFallback";
+import {
+  getGalleryViewsForProduct,
+  getProductMaterialDetails,
+  getProductSizeGuide,
+} from "../utils/productGuide";
 
 interface Variant {
   id: number;
@@ -35,6 +40,8 @@ interface Product {
   brandText?: string;
   description?: string;
   imageUrl?: string;
+  categoryId?: number;
+  categoryName?: string;
   variants: Variant[];
 }
 
@@ -75,20 +82,6 @@ const COLOR_HEX_MAP: Record<string, string> = {
   Nâu: "#78350F",
   "Kẻ sọc": "#D4D4D8",
 };
-
-const GALLERY_VIEWS = [
-  { id: "full", label: "Toàn cảnh", imgClass: "object-center scale-100" },
-  { id: "upper", label: "Dáng áo", imgClass: "object-top scale-105" },
-  { id: "detail", label: "Cận phom", imgClass: "object-center scale-125" },
-  { id: "fabric", label: "Chất liệu", imgClass: "object-bottom scale-140" },
-] as const;
-
-const SIZE_GUIDE_ROWS = [
-  { size: "S", height: "1m60 - 1m68", weight: "52 - 60 kg", chest: "88 - 94 cm" },
-  { size: "M", height: "1m68 - 1m75", weight: "60 - 68 kg", chest: "94 - 100 cm" },
-  { size: "L", height: "1m74 - 1m80", weight: "68 - 76 kg", chest: "100 - 106 cm" },
-  { size: "XL", height: "1m78 - 1m86", weight: "76 - 85 kg", chest: "106 - 112 cm" },
-];
 
 function getColorHex(colorName: string): string {
   return COLOR_HEX_MAP[colorName] || "#A3A3A3";
@@ -150,6 +143,7 @@ const ProductDetailPage = () => {
   const from = (location.state as { from?: string } | null)?.from;
 
   const [product, setProduct] = useState<Product | null>(null);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [loadedProductId, setLoadedProductId] = useState<string | null>(null);
   const [reviewsData, setReviewsData] = useState<ReviewResponse>({
     averageRating: 0,
@@ -234,6 +228,17 @@ const ProductDetailPage = () => {
         }
       });
 
+    productApi
+      .getCategories()
+      .then((list) => {
+        if (!cancelled) {
+          setCategories(Array.isArray(list) ? list : []);
+        }
+      })
+      .catch(() => {
+        // Ignore category lookup fallback failure
+      });
+
     return () => {
       cancelled = true;
     };
@@ -312,6 +317,19 @@ const ProductDetailPage = () => {
     ? selectedVariant.price
     : product.variants[0]?.price;
   const mainImageSrc = getSafeProductImage(product.imageUrl);
+  const resolvedCategoryName =
+    product.categoryName ||
+    categories.find((c) => c.id === product.categoryId)?.name ||
+    "";
+  const productGuideInput = {
+    name: product.name,
+    categoryName: resolvedCategoryName,
+    description: product.description,
+    sizes: allSizes,
+  };
+  const galleryViews = getGalleryViewsForProduct(productGuideInput);
+  const sizeGuide = getProductSizeGuide(productGuideInput);
+  const materialDetails = getProductMaterialDetails(productGuideInput);
 
   const handleQuantity = (type: "plus" | "minus") => {
     if (type === "plus") {
@@ -388,8 +406,8 @@ const ProductDetailPage = () => {
         quantity,
       });
 
+      window.dispatchEvent(new Event("cartUpdated"));
       toast.success("Đã thêm sản phẩm vào giỏ hàng!");
-      navigate("/cart");
     } catch (err) {
       console.error(err);
       toast.error("Không thể thêm sản phẩm vào giỏ hàng!");
@@ -531,7 +549,7 @@ const ProductDetailPage = () => {
           {/* Left Gallery */}
           <div className="flex flex-col-reverse gap-3.5 sm:flex-row lg:col-span-6">
             <div className="flex gap-2.5 sm:w-20 sm:shrink-0 sm:flex-col">
-              {GALLERY_VIEWS.map((view, index) => (
+              {galleryViews.map((view, index) => (
                 <button
                   key={view.id}
                   type="button"
@@ -544,6 +562,7 @@ const ProductDetailPage = () => {
                 >
                   <img
                     src={mainImageSrc}
+                    referrerPolicy="no-referrer"
                     onError={handleProductImageError}
                     alt={`${product.name} - ${view.label}`}
                     className={`h-full w-full object-cover ${view.imgClass}`}
@@ -556,9 +575,10 @@ const ProductDetailPage = () => {
               <div className="aspect-[4/4.35] w-full overflow-hidden">
                 <img
                   src={mainImageSrc}
+                  referrerPolicy="no-referrer"
                   onError={handleProductImageError}
                   alt={product.name}
-                  className={`h-full w-full object-cover transition-transform duration-500 ${GALLERY_VIEWS[activeImageView]?.imgClass || "object-center"
+                  className={`h-full w-full object-cover transition-transform duration-500 ${galleryViews[activeImageView]?.imgClass || "object-center"
                     }`}
                 />
               </div>
@@ -805,13 +825,16 @@ const ProductDetailPage = () => {
                   )}
                 </button>
                 {openAccordion === "details" && (
-                  <div className="mt-2 space-y-1 text-xs leading-relaxed text-neutral-600">
-                    <p>
-                      Chất liệu chọn lọc bền phom, thoáng khí và hoàn thiện
-                      đường may tối giản chuẩn mực H&amp;Q Studio.
-                    </p>
+                  <div className="mt-2 space-y-1.5 text-xs leading-relaxed text-neutral-600">
+                    <p>{materialDetails.summary}</p>
+                    <ul className="list-disc space-y-1 pl-4 text-neutral-600">
+                      {materialDetails.highlights.map((line) => (
+                        <li key={line}>{line}</li>
+                      ))}
+                      <li>{materialDetails.careNote}</li>
+                    </ul>
                     {selectedVariant?.sku && (
-                      <p className="font-mono text-[11px] text-neutral-500">
+                      <p className="pt-0.5 font-mono text-[11px] text-neutral-500">
                         SKU: {selectedVariant.sku}
                       </p>
                     )}
@@ -1065,10 +1088,10 @@ const ProductDetailPage = () => {
             <div className="flex items-center justify-between border-b border-neutral-200 px-6 py-4">
               <div>
                 <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-neutral-500">
-                  H&amp;Q STUDIO SIZE CHART
+                  {sizeGuide.eyebrow}
                 </p>
                 <h3 className="mt-0.5 text-base font-bold text-neutral-950">
-                  Hướng dẫn chọn kích thước chuẩn
+                  {sizeGuide.title}
                 </h3>
               </div>
               <button
@@ -1086,29 +1109,31 @@ const ProductDetailPage = () => {
                 <table className="w-full text-left text-xs">
                   <thead className="bg-[#FAF9F6] font-semibold uppercase tracking-wider text-neutral-700">
                     <tr>
-                      <th className="px-4 py-3">Size</th>
-                      <th className="px-4 py-3">Chiều cao</th>
-                      <th className="px-4 py-3">Cân nặng</th>
-                      <th className="px-4 py-3">Vòng ngực</th>
+                      {sizeGuide.headers.map((header) => (
+                        <th key={header} className="px-4 py-3">
+                          {header}
+                        </th>
+                      ))}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-neutral-200 text-neutral-700">
-                    {SIZE_GUIDE_ROWS.map((row) => (
-                      <tr key={row.size}>
+                    {sizeGuide.rows.map((row) => (
+                      <tr key={row[0]}>
                         <td className="px-4 py-2.5 font-bold text-neutral-950">
-                          {row.size}
+                          {row[0]}
                         </td>
-                        <td className="px-4 py-2.5">{row.height}</td>
-                        <td className="px-4 py-2.5">{row.weight}</td>
-                        <td className="px-4 py-2.5">{row.chest}</td>
+                        {row.slice(1).map((cell, idx) => (
+                          <td key={idx} className="px-4 py-2.5">
+                            {cell}
+                          </td>
+                        ))}
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
               <p className="mt-4 text-xs leading-relaxed text-neutral-500">
-                Nếu bạn đang phân vân giữa hai kích thước, hãy chọn tăng 1 size
-                để mặc thoải mái theo phom dáng đương đại.
+                {sizeGuide.note}
               </p>
             </div>
           </div>

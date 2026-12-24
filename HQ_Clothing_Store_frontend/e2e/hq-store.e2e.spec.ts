@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import {
   createDefaultMockState,
   installMockApi,
+  seedAdminSession,
   seedCustomerSession,
 } from "./fixtures/mockApi";
 
@@ -109,7 +110,9 @@ test.describe("H&Q Store Critical E2E Flows", () => {
     await expect(page).toHaveURL(/\/checkout$/);
 
     // Apply SALE20 voucher (20% off 1.700.000đ -> 1.360.000đ)
-    await page.getByPlaceholder("Nhập mã").fill("SALE20");
+    const couponInput = page.getByPlaceholder("Nhập mã");
+    await couponInput.fill("SALE20");
+    await expect(couponInput).toHaveValue("SALE20");
     await page.getByRole("button", { name: "ÁP DỤNG" }).click();
     await expect(page.getByText(/Đã áp dụng:/)).toBeVisible();
     await expect(page.getByText("1.360.000đ")).toBeVisible();
@@ -309,5 +312,144 @@ test.describe("H&Q Store Critical E2E Flows", () => {
     await page.getByRole("button", { name: "HOÀN TẤT THANH TOÁN" }).click();
     await expect(page).toHaveURL(/\/home$/);
     expect(state.orders[0].totalAmount).toBe(450000);
+  });
+
+  test("E2E-09: Add to cart on /products shows toast notification and /products/:id stays on detail page without redirecting to /cart", async ({
+    page,
+  }) => {
+    const state = createDefaultMockState();
+    await installMockApi(page, state);
+    await seedCustomerSession(page);
+
+    // 1. Add to cart on Products page
+    await page.goto("/products");
+    const firstCard = page
+      .locator(".group")
+      .filter({ hasText: "Áo Khoác Blazer Tối Giản" })
+      .first();
+    await firstCard.hover();
+    await firstCard.getByRole("button", { name: "M", exact: true }).click();
+    await firstCard.getByRole("button", { name: /Thêm vào giỏ/i }).click();
+
+    await expect(page).toHaveURL(/\/products$/);
+    await expect(
+      page.getByText('Đã thêm "Áo Khoác Blazer Tối Giản" vào giỏ hàng!')
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: /GIỎ HÀNG \(1\)/i })).toBeVisible();
+
+    // 2. Add to cart on Product Detail page -> shows toast and does NOT redirect to /cart
+    await page.goto("/products/1");
+    await page.getByRole("button", { name: "Đen", exact: true }).click();
+    await page.getByRole("button", { name: "M", exact: true }).click();
+    await page.getByRole("button", { name: "THÊM VÀO GIỎ HÀNG" }).click();
+
+    await expect(page.getByText("Đã thêm sản phẩm vào giỏ hàng!")).toBeVisible();
+    await expect(page).toHaveURL(/\/products\/1$/);
+    await expect(page.getByRole("button", { name: /GIỎ HÀNG \(2\)/i })).toBeVisible();
+  });
+
+  test("E2E-10: Admin toggling hide article updates badge to Tạm ẩn and excludes it from public /news", async ({
+    page,
+  }) => {
+    const state = createDefaultMockState();
+    await installMockApi(page, state);
+    await seedAdminSession(page);
+
+    await page.goto("/admin/news");
+    const articleCard = page
+      .locator("article")
+      .filter({ hasText: "Cách bảo quản quần áo Linen luôn như mới" });
+    await expect(articleCard.getByText("Đã xuất bản")).toBeVisible();
+
+    await articleCard
+      .getByRole("button", { name: /Sửa Cách bảo quản quần áo Linen luôn như mới/i })
+      .click();
+
+    const publishSwitch = page.getByRole("switch");
+    await expect(publishSwitch).toHaveAttribute("aria-checked", "true");
+    await publishSwitch.click();
+    await expect(publishSwitch).toHaveAttribute("aria-checked", "false");
+    await expect(page.getByText("Tạm ẩn bài viết")).toBeVisible();
+
+    await page.getByRole("button", { name: "Lưu thay đổi" }).click();
+
+    await expect(page.getByText("Cập nhật bài viết thành công!")).toBeVisible();
+    await expect(articleCard.getByText("Tạm ẩn")).toBeVisible();
+    await expect(articleCard.getByText("Đã xuất bản")).toHaveCount(0);
+
+    // Filter by "hidden" preserves visibility in admin manager
+    await page.getByLabel("Lọc theo trạng thái bài viết").selectOption("hidden");
+    await expect(articleCard).toBeVisible();
+
+    // Public news page must no longer show the hidden article
+    await page.goto("/news");
+    await expect(
+      page.getByText("Cách bảo quản quần áo Linen luôn như mới")
+    ).toHaveCount(0);
+  });
+
+  test("E2E-11: Customer Profile displays member tier synced with Admin and shows vouchers inline when clicking Ưu đãi của tôi", async ({
+    page,
+  }) => {
+    const state = createDefaultMockState();
+    state.orders.push({
+      id: 701,
+      userId: 10,
+      orderCode: "HQ-VIP-701",
+      fullName: "Nguyễn Khách Hàng",
+      email: "customer@hqstore.vn",
+      phone: "0901234567",
+      address: "120 Phố Huế, Hà Nội",
+      totalAmount: 1650000,
+      status: "Success",
+      paymentMethod: "COD",
+      paymentStatus: "Paid",
+      orderDate: "2026-12-20T10:00:00Z",
+      paymentDate: "2026-12-20T10:00:00Z",
+      items: [],
+    });
+
+    await installMockApi(page, state);
+    await seedCustomerSession(page);
+
+    await page.goto("/profile");
+
+    await expect(page.getByText("HẠNG VÀNG • CUSTOMER")).toBeVisible();
+    await expect(page.getByText("Hạng Vàng", { exact: true })).toBeVisible();
+
+    await page.getByRole("button", { name: /Ưu đãi của tôi \(2\)/i }).click();
+
+    await expect(page).toHaveURL(/\/profile$/);
+    const vouchersSection = page.locator("#my-promotions");
+    await expect(vouchersSection).toBeVisible();
+    await expect(vouchersSection.getByText("SALE20").first()).toBeVisible();
+    await expect(vouchersSection.getByText("GIAM100K").first()).toBeVisible();
+  });
+
+  test("E2E-12: Product detail shows distinct size guide and material details for accessories vs clothing", async ({
+    page,
+  }) => {
+    const state = createDefaultMockState();
+    await installMockApi(page, state);
+
+    // 1. Accessory product (/products/5: Túi Tote Canvas Đen, category Phụ kiện)
+    await page.goto("/products/5");
+    await expect(page.getByText(/Chất liệu vải canvas/i)).toBeVisible();
+    await expect(page.getByText(/hoàn thiện đường may tối giản/i)).toHaveCount(0);
+
+    await page.getByRole("button", { name: /Hướng dẫn chọn size/i }).click();
+    await expect(page.getByText("H&Q ACCESSORY & FIT GUIDE")).toBeVisible();
+    await expect(page.getByText("Vòng ngực")).toHaveCount(0);
+    await page.getByRole("button", { name: "Đóng bảng size" }).click();
+
+    // 2. Clothing product (/products/1: Áo Khoác Blazer Tối Giản)
+    await page.goto("/products/1");
+    await expect(
+      page.getByText(/thoáng khí và hoàn thiện đường may tối giản/i)
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: /Hướng dẫn chọn size/i }).click();
+    await expect(page.getByText("H&Q STUDIO SIZE CHART")).toBeVisible();
+    await expect(page.getByText("Vòng ngực")).toBeVisible();
   });
 });

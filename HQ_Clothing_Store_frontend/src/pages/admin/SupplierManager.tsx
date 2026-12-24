@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { toast } from "react-toastify";
 import {
@@ -20,6 +19,7 @@ import {
 } from "lucide-react";
 import AdminSidebar from "../../components/AdminSidebar";
 import AdminNotificationBell from "../../components/AdminNotificationBell";
+import AdminAvatarButton from "../../components/AdminAvatarButton";
 import SupplierModal, {
   type SupplierFormData,
   type SupplierPartnerType,
@@ -66,24 +66,6 @@ function removeSupplierMetaEntry(id: number) {
     localStorage.setItem(SUPPLIER_META_STORAGE_KEY, JSON.stringify(map));
   } catch {
     // Ignore storage quota errors
-  }
-}
-
-function getAdminInitial(): string {
-  try {
-    const raw = sessionStorage.getItem("auth");
-    if (!raw) return "A";
-    const parsed = JSON.parse(raw) as {
-      user?: { full_name?: string; fullName?: string; email?: string };
-    };
-    const name =
-      parsed.user?.full_name ||
-      parsed.user?.fullName ||
-      parsed.user?.email ||
-      "Admin";
-    return name.trim().charAt(0).toUpperCase() || "A";
-  } catch {
-    return "A";
   }
 }
 
@@ -142,7 +124,6 @@ function escapeCsvCell(value: string | number): string {
 }
 
 const SupplierManager = () => {
-  const navigate = useNavigate();
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [supplierMetaMap, setSupplierMetaMap] = useState<
     Record<number, SupplierMetaEntry>
@@ -417,7 +398,6 @@ const SupplierManager = () => {
     toast.success(`Đã xuất danh sách ${filteredSuppliers.length} nhà cung cấp.`);
   };
 
-  const adminInitial = useMemo(() => getAdminInitial(), []);
   const rangeStart =
     filteredSuppliers.length === 0
       ? 0
@@ -479,14 +459,7 @@ const SupplierManager = () => {
 
             <AdminNotificationBell pendingOrdersCount={pendingOrdersCount} />
 
-            <button
-              type="button"
-              onClick={() => navigate("/admin/profile")}
-              title="Tài khoản quản trị"
-              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-linear-to-br from-rose-200 to-amber-100 text-xs font-bold text-[#141414] ring-1 ring-[#EAE8E3] transition hover:opacity-90"
-            >
-              {adminInitial}
-            </button>
+            <AdminAvatarButton />
           </div>
         </header>
 

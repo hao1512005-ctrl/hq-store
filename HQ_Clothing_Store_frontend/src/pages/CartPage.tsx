@@ -574,6 +574,7 @@ const CartPage = () => {
                         <div className="h-28 w-22 shrink-0 overflow-hidden rounded-xl border border-neutral-100 bg-[#F3F2EE]">
                           <img
                             src={getSafeProductImage(item.image)}
+                            referrerPolicy="no-referrer"
                             onError={handleProductImageError}
                             alt={item.productName}
                             className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"

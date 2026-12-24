@@ -217,6 +217,7 @@ const NewsPage = () => {
               >
                 <img
                   src={getSafeProductImage(featuredArticle.img)}
+                  referrerPolicy="no-referrer"
                   onError={handleProductImageError}
                   alt={featuredArticle.title}
                   className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
@@ -269,6 +270,7 @@ const NewsPage = () => {
                         <div className="w-20 h-16 rounded-xl overflow-hidden bg-gray-100 shrink-0 border border-gray-100">
                           <img
                             src={getSafeProductImage(article.img)}
+                            referrerPolicy="no-referrer"
                             onError={handleProductImageError}
                             alt={article.title}
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
@@ -324,6 +326,7 @@ const NewsPage = () => {
                   <div className="w-24 sm:w-28 h-24 rounded-xl overflow-hidden bg-gray-100 shrink-0">
                     <img
                       src={getSafeProductImage(secondaryLeftArticle.img)}
+                      referrerPolicy="no-referrer"
                       onError={handleProductImageError}
                       alt={secondaryLeftArticle.title}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
@@ -378,6 +381,7 @@ const NewsPage = () => {
                   <div className="w-24 sm:w-28 h-24 rounded-xl overflow-hidden bg-gray-100 shrink-0">
                     <img
                       src={getSafeProductImage(secondaryRightArticle.img)}
+                      referrerPolicy="no-referrer"
                       onError={handleProductImageError}
                       alt={secondaryRightArticle.title}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"

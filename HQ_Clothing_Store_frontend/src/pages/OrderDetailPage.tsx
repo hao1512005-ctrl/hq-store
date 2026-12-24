@@ -413,6 +413,7 @@ export default function OrderDetailPage() {
                         <div className="h-20 w-16 shrink-0 overflow-hidden rounded-xl border border-neutral-100 bg-[#F3F2EE]">
                           <img
                             src={getSafeProductImage(item.image)}
+                            referrerPolicy="no-referrer"
                             onError={handleProductImageError}
                             alt={productName}
                             className="h-full w-full object-cover"

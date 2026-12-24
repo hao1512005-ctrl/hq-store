@@ -1,3 +1,5 @@
+import { isValidImageUrl, normalizeImageUrl } from "../utils/imageFallback";
+
 export const authController = {
   validateLogin: (email: string, password: string) => {
     if (!email || !password) {
@@ -169,13 +171,13 @@ export const productController = {
       return { success: false, message: "Ảnh sản phẩm không được để trống", field: "imageUrl" };
     }
     
-    const urlRegex = /^(https?:\/\/).+/;
-    if (!urlRegex.test(imageUrl.trim())) {
+    const normalizedProductImg = normalizeImageUrl(imageUrl);
+    if (!isValidImageUrl(normalizedProductImg)) {
       return { success: false, message: "Đường dẫn ảnh phải là URL hợp lệ (http:// hoặc https://)", field: "imageUrl" };
     }
 
-    if (imageUrl.trim().length > 500) {
-      return { success: false, message: "Đường dẫn ảnh không được vượt quá 500 ký tự", field: "imageUrl" };
+    if (normalizedProductImg.length > 2000) {
+      return { success: false, message: "Đường dẫn ảnh không được vượt quá 2000 ký tự", field: "imageUrl" };
     }
     
     // Validate danh mục
@@ -252,12 +254,12 @@ export const newsController = {
     
     // Validate ảnh (optional)
     if (imgUrl && imgUrl.trim() !== '') {
-      const urlRegex = /^(https?:\/\/).+/;
-      if (!urlRegex.test(imgUrl.trim())) {
+      const normalizedNewsImg = normalizeImageUrl(imgUrl);
+      if (!isValidImageUrl(normalizedNewsImg)) {
         return { success: false, message: "Đường dẫn ảnh phải là URL hợp lệ (http:// hoặc https://)", field: "imgUrl" };
       }
-      if (imgUrl.trim().length > 500) {
-        return { success: false, message: "Đường dẫn ảnh không được vượt quá 500 ký tự", field: "imgUrl" };
+      if (normalizedNewsImg.length > 2000) {
+        return { success: false, message: "Đường dẫn ảnh không được vượt quá 2000 ký tự", field: "imgUrl" };
       }
     }
     

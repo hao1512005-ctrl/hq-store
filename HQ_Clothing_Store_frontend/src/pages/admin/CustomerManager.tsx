@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { toast } from "react-toastify";
 import {
@@ -22,9 +21,16 @@ import {
 } from "lucide-react";
 import AdminSidebar from "../../components/AdminSidebar";
 import AdminNotificationBell from "../../components/AdminNotificationBell";
+import AdminAvatarButton from "../../components/AdminAvatarButton";
 import CustomerModal from "../../components/CustomerModal";
 import { API_BASE } from "../../services/api";
 import { confirmDialog } from "../../utils/notify";
+import {
+  computeCustomerTier,
+  getCustomerTierMeta,
+  summarizeCustomerOrders,
+  type CustomerTier,
+} from "../../utils/customerTier";
 
 interface CustomerApiRecord {
   id: number;
@@ -46,7 +52,6 @@ interface AdminOrderRecord {
   orderDate: string;
 }
 
-type CustomerTier = "Vàng" | "Bạc" | "Thành viên";
 type CustomerTabKey = "all" | "loyal" | "new" | "no_orders";
 type SortMode = "newest" | "spent_desc" | "orders_desc";
 
@@ -60,20 +65,8 @@ interface EnrichedCustomer extends CustomerApiRecord {
 
 const ITEMS_PER_PAGE = 5;
 
-function computeCustomerTier(ordersCount: number, totalSpent: number): CustomerTier {
-  if (totalSpent >= 1_500_000 || ordersCount >= 3) return "Vàng";
-  if (totalSpent >= 500_000 || ordersCount >= 1) return "Bạc";
-  return "Thành viên";
-}
-
 function getTierBadgeStyle(tier: CustomerTier): string {
-  if (tier === "Vàng") {
-    return "border border-amber-200/80 bg-amber-50 text-amber-700";
-  }
-  if (tier === "Bạc") {
-    return "border border-slate-200 bg-slate-100 text-slate-700";
-  }
-  return "border border-[#EAE8E3] bg-[#FAF9F6] text-neutral-600";
+  return getCustomerTierMeta(tier).adminBadgeClass;
 }
 
 function getAvatarTone(id: number): string {
@@ -117,26 +110,7 @@ function getOrderStatusChip(status: string): { label: string; className: string 
   return { label: "Đã hủy", className: "text-red-500" };
 }
 
-function getAdminInitial(): string {
-  try {
-    const raw = sessionStorage.getItem("auth");
-    if (!raw) return "A";
-    const parsed = JSON.parse(raw) as {
-      user?: { full_name?: string; fullName?: string; email?: string };
-    };
-    const name =
-      parsed.user?.full_name ||
-      parsed.user?.fullName ||
-      parsed.user?.email ||
-      "Admin";
-    return name.trim().charAt(0).toUpperCase() || "A";
-  } catch {
-    return "A";
-  }
-}
-
 const CustomerManager = () => {
-  const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [customers, setCustomers] = useState<CustomerApiRecord[]>([]);
   const [allOrders, setAllOrders] = useState<AdminOrderRecord[]>([]);
@@ -220,16 +194,10 @@ const CustomerManager = () => {
       const userOrders = [...(ordersByUser.get(customer.id) || [])].sort(
         (a, b) => new Date(b.orderDate).getTime() - new Date(a.orderDate).getTime()
       );
-      const validOrders = userOrders.filter(
-        (o) => (o.status || "").toLowerCase() !== "cancel"
-      );
-      const totalSpent = validOrders.reduce(
-        (sum, o) => sum + Number(o.totalAmount || 0),
-        0
-      );
+      const { validOrdersCount, totalSpent } = summarizeCustomerOrders(userOrders);
       const ordersCount = userOrders.length;
       const lastOrderDate = userOrders[0]?.orderDate || null;
-      const tier = computeCustomerTier(validOrders.length, totalSpent);
+      const tier = computeCustomerTier(validOrdersCount, totalSpent);
 
       return {
         ...customer,
@@ -485,7 +453,6 @@ const CustomerManager = () => {
     toast.success(`Đã xuất ${filteredCustomers.length} khách hàng ra file CSV.`);
   };
 
-  const adminInitial = useMemo(() => getAdminInitial(), []);
   const rangeStart =
     filteredCustomers.length === 0
       ? 0
@@ -548,14 +515,7 @@ const CustomerManager = () => {
               pendingOrdersCount={kpiStats.pendingOrdersCount}
             />
 
-            <button
-              type="button"
-              onClick={() => navigate("/admin/profile")}
-              title="Tài khoản quản trị"
-              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-linear-to-br from-indigo-500 to-violet-600 text-xs font-bold text-white shadow-xs transition hover:opacity-90"
-            >
-              {adminInitial}
-            </button>
+            <AdminAvatarButton />
           </div>
         </header>
 

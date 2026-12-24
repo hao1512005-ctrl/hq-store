@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { toast } from "react-toastify";
 import {
@@ -22,6 +21,7 @@ import {
 } from "lucide-react";
 import AdminSidebar from "../../components/AdminSidebar";
 import AdminNotificationBell from "../../components/AdminNotificationBell";
+import AdminAvatarButton from "../../components/AdminAvatarButton";
 import { API_BASE } from "../../services/api";
 import { confirmDialog } from "../../utils/notify";
 
@@ -125,26 +125,7 @@ function getStatusBadgeMeta(status: PromoRuntimeStatus): {
   };
 }
 
-function getAdminInitial(): string {
-  try {
-    const raw = sessionStorage.getItem("auth");
-    if (!raw) return "A";
-    const parsed = JSON.parse(raw) as {
-      user?: { full_name?: string; fullName?: string; email?: string };
-    };
-    const name =
-      parsed.user?.full_name ||
-      parsed.user?.fullName ||
-      parsed.user?.email ||
-      "Admin";
-    return name.trim().charAt(0).toUpperCase() || "A";
-  } catch {
-    return "A";
-  }
-}
-
 const PromotionManager = () => {
-  const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [promotions, setPromotions] = useState<PromotionRecord[]>([]);
   const [pendingOrdersCount, setPendingOrdersCount] = useState(0);
@@ -397,7 +378,6 @@ const PromotionManager = () => {
     toast.success(`Đã sao chép mã ${code}`);
   };
 
-  const adminInitial = useMemo(() => getAdminInitial(), []);
   const rangeStart =
     filteredPromotions.length === 0
       ? 0
@@ -458,14 +438,7 @@ const PromotionManager = () => {
 
             <AdminNotificationBell pendingOrdersCount={pendingOrdersCount} />
 
-            <button
-              type="button"
-              onClick={() => navigate("/admin/profile")}
-              title="Tài khoản quản trị"
-              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-[#EAE8E3] bg-white text-xs font-bold text-[#141414] transition hover:border-[#141414]"
-            >
-              {adminInitial}
-            </button>
+            <AdminAvatarButton />
           </div>
         </header>
 

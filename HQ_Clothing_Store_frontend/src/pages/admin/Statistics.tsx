@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { toast } from "react-toastify";
 import {
@@ -27,6 +26,7 @@ import {
 } from "lucide-react";
 import AdminSidebar from "../../components/AdminSidebar";
 import AdminNotificationBell from "../../components/AdminNotificationBell";
+import AdminAvatarButton from "../../components/AdminAvatarButton";
 import { API_BASE, statsApi } from "../../services/api";
 import {
   getSafeProductImage,
@@ -103,24 +103,6 @@ const DONUT_COLORS = [
   "#E03131",
   "#141414",
 ];
-
-function getAdminInitial(): string {
-  try {
-    const raw = sessionStorage.getItem("auth");
-    if (!raw) return "A";
-    const parsed = JSON.parse(raw) as {
-      user?: { full_name?: string; fullName?: string; email?: string };
-    };
-    const name =
-      parsed.user?.full_name ||
-      parsed.user?.fullName ||
-      parsed.user?.email ||
-      "Admin";
-    return name.trim().charAt(0).toUpperCase() || "A";
-  } catch {
-    return "A";
-  }
-}
 
 function formatCurrency(value: number): string {
   return `${Math.round(value || 0).toLocaleString("vi-VN")}đ`;
@@ -210,7 +192,6 @@ function escapeCsvCell(value: string | number): string {
 }
 
 const Statistics = () => {
-  const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [preset, setPreset] = useState<DatePresetKey>("7days");
   const [customStart, setCustomStart] = useState(() => {
@@ -610,8 +591,6 @@ const Statistics = () => {
     toast.success("Đã xuất báo cáo thống kê.");
   };
 
-  const adminInitial = useMemo(() => getAdminInitial(), []);
-
   return (
     <div className="flex h-screen overflow-hidden bg-[#FAF9F6] font-sans text-[#141414]">
       <AdminSidebar
@@ -755,14 +734,7 @@ const Statistics = () => {
               pendingOrdersCount={pendingOrdersBadgeCount}
             />
 
-            <button
-              type="button"
-              onClick={() => navigate("/admin/profile")}
-              title="Tài khoản quản trị"
-              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-linear-to-br from-rose-200 to-amber-100 text-xs font-bold text-[#141414] ring-1 ring-[#EAE8E3] transition hover:opacity-90"
-            >
-              {adminInitial}
-            </button>
+            <AdminAvatarButton />
           </div>
         </header>
 
@@ -1087,6 +1059,7 @@ const Statistics = () => {
                                 <img
                                   src={getSafeProductImage(prod.image)}
                                   alt={prod.name}
+                                  referrerPolicy="no-referrer"
                                   onError={handleProductImageError}
                                   className="h-8 w-8 shrink-0 rounded-lg border border-[#EAE8E3] bg-[#FAF9F6] object-cover"
                                 />

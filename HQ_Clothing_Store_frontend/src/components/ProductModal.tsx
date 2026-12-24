@@ -19,6 +19,8 @@ import { productController } from "../services/controller";
 import {
   getSafeProductImage,
   handleProductImageError,
+  handleProductImageLoad,
+  normalizeImageUrl,
 } from "../utils/imageFallback";
 
 export interface ProductFormData {
@@ -87,6 +89,10 @@ const ProductModalContent = ({
   loading = false,
 }: Omit<ProductModalProps, "isOpen">) => {
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [failedPreviewUrl, setFailedPreviewUrl] = useState("");
+  const previewImageUrl = normalizeImageUrl(formData.imageUrl);
+  const previewLoadFailed =
+    Boolean(previewImageUrl) && failedPreviewUrl === previewImageUrl;
   const [variants, setVariants] = useState<ProductModalVariant[]>(() =>
     buildInitialVariants(isEditing, editingProduct)
   );
@@ -418,11 +424,20 @@ const ProductModalContent = ({
                     : "border-[#EAE8E3] focus-within:border-[#141414]"
                 }`}
               >
-                {formData.imageUrl.trim() && (
+                {previewImageUrl && (
                   <img
-                    src={getSafeProductImage(formData.imageUrl)}
+                    key={previewImageUrl}
+                    src={getSafeProductImage(previewImageUrl)}
                     alt="Xem trước ảnh"
-                    onError={handleProductImageError}
+                    referrerPolicy="no-referrer"
+                    onLoad={(event) => {
+                      handleProductImageLoad(event);
+                      setFailedPreviewUrl("");
+                    }}
+                    onError={(event) => {
+                      setFailedPreviewUrl(previewImageUrl);
+                      handleProductImageError(event);
+                    }}
                     className="h-9 w-9 shrink-0 rounded-lg border border-[#EAE8E3] bg-[#FAF9F6] object-cover"
                   />
                 )}
@@ -435,10 +450,17 @@ const ProductModalContent = ({
                   className="w-full min-w-0 bg-transparent py-0.5 text-[13px] text-[#141414] placeholder:text-neutral-400 outline-none"
                 />
               </div>
-              {errors.imageUrl && (
+              {errors.imageUrl ? (
                 <p className="mt-1 text-[11px] font-medium text-red-600">
                   {errors.imageUrl}
                 </p>
+              ) : (
+                previewLoadFailed && (
+                  <p className="mt-1 text-[11px] font-medium text-amber-700">
+                    Không tải được ảnh xem trước từ link này — hãy kiểm tra link
+                    ảnh trực tiếp hoặc quyền chia sẻ công khai.
+                  </p>
+                )
               )}
             </div>
 

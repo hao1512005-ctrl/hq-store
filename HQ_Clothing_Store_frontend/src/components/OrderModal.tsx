@@ -330,6 +330,7 @@ function formatCurrency(amount: number): string {
                       <div className="flex min-w-0 items-center gap-3">
                         <img
                           src={getSafeProductImage(item.image)}
+                          referrerPolicy="no-referrer"
                           onError={handleProductImageError}
                           alt={
                             item.productName ||

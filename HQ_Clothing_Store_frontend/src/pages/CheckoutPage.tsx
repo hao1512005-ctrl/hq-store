@@ -592,6 +592,7 @@ const CheckoutPage = () => {
                     <div className="flex min-w-0 items-center gap-3">
                       <img
                         src={getSafeProductImage(item.image)}
+                        referrerPolicy="no-referrer"
                         onError={handleProductImageError}
                         alt={item.productName}
                         className="h-14 w-12 shrink-0 rounded-lg bg-white object-cover"

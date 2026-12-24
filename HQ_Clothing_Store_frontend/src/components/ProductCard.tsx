@@ -9,7 +9,7 @@ import { toast } from 'react-toastify';
 
 interface ProductCardProps {
   product: Product;
-  onAddToCart: (variantId: number, quantity: number) => void;
+  onAddToCart: (variantId: number, quantity: number) => Promise<unknown> | void;
 }
 
 const WISHLIST_KEY = "wishlistVariantIds";
@@ -43,7 +43,9 @@ const getUserId = () => {
     try {
       const parsed = JSON.parse(auth);
       return parsed.user?.id || parsed.user?.Id;
-    } catch (e) {}
+    } catch {
+      // Ignore malformed auth JSON in sessionStorage
+    }
   }
   return Number(sessionStorage.getItem("userId")) || null;
 };
@@ -131,13 +133,16 @@ const ProductCard: React.FC<ProductCardProps> = ({
         toast.info("Đã xóa khỏi danh sách yêu thích");
       }
       updateWishlistStorage(variantId, willAdd);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Lỗi đồng bộ wishlist:", err);
-      toast.error(err.response?.data?.message || "Lỗi khi cập nhật danh sách yêu thích!");
+      const message = axios.isAxiosError(err)
+        ? (err.response?.data as { message?: string } | undefined)?.message
+        : undefined;
+      toast.error(message || "Lỗi khi cập nhật danh sách yêu thích!");
     }
   };
 
-  const handleAddToCart = (e: React.MouseEvent) => {
+  const handleAddToCart = async (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
     const auth = sessionStorage.getItem("auth");
@@ -157,7 +162,9 @@ const ProductCard: React.FC<ProductCardProps> = ({
       return;
     }
 
-    const currentStock = variantToAdd.stockQuantity ?? (variantToAdd as any).stock_quantity;
+    const currentStock =
+      variantToAdd.stockQuantity ??
+      (variantToAdd as { stock_quantity?: number | string }).stock_quantity;
     if (Number(currentStock) <= 0) {
       toast.warning("Sản phẩm này hiện đã hết hàng!");
       return;
@@ -166,7 +173,13 @@ const ProductCard: React.FC<ProductCardProps> = ({
     const button = buttonRef.current;
     if (!button || button.classList.contains('active')) return;
 
-    onAddToCart(variantToAdd.id, quantity);
+    try {
+      await Promise.resolve(onAddToCart(variantToAdd.id, quantity));
+      toast.success(`Đã thêm "${name}" vào giỏ hàng!`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Không thể thêm sản phẩm vào giỏ hàng!");
+      return;
+    }
 
     button.classList.add('active');
     const tl = gsap.timeline();
@@ -219,6 +232,7 @@ const ProductCard: React.FC<ProductCardProps> = ({
       <div className="relative aspect-1500/2000 bg-[#F5F5F5] rounded-xl overflow-hidden mb-3 shadow-xs border border-gray-100">
         <img
           src={imageSrc}
+          referrerPolicy="no-referrer"
           onError={handleProductImageError}
           alt={name}
           className="w-full h-full object-cover grayscale-[0.1] group-hover:grayscale-0 group-hover:scale-105 transition-all duration-1000 ease-out"

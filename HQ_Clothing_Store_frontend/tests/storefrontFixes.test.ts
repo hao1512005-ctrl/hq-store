@@ -12,6 +12,9 @@ import {
 import {
   getSafeProductImage,
   handleProductImageError,
+  handleProductImageLoad,
+  isValidImageUrl,
+  normalizeImageUrl,
   PRODUCT_IMAGE_FALLBACK,
 } from '../src/utils/imageFallback.ts';
 
@@ -95,6 +98,9 @@ test('4. Fallback ảnh sản phẩm hoạt động khi URL trống hoặc bị 
   const fakeImg = {
     src: 'https://image.uniqlo.com/broken.jpg',
     dataset: {} as Record<string, string>,
+    getAttribute(attr: string) {
+      return attr === 'src' ? this.src : null;
+    },
   };
 
   handleProductImageError({
@@ -102,5 +108,45 @@ test('4. Fallback ảnh sản phẩm hoạt động khi URL trống hoặc bị 
   } as unknown as Parameters<typeof handleProductImageError>[0]);
 
   assert.equal(fakeImg.src, PRODUCT_IMAGE_FALLBACK);
-  assert.equal(fakeImg.dataset.fallbackApplied, 'true');
+  assert.equal(fakeImg.dataset.fallbackForSrc, 'https://image.uniqlo.com/broken.jpg');
+
+  // When updated to a valid new URL, onLoad clears fallback state
+  fakeImg.src = 'https://example.com/valid-shirt.jpg';
+  handleProductImageLoad({
+    currentTarget: fakeImg,
+  } as unknown as Parameters<typeof handleProductImageLoad>[0]);
+  assert.equal(fakeImg.dataset.fallbackForSrc, undefined);
+});
+
+test('5. Chuẩn hóa link ảnh Google Drive, Dropbox, GitHub, Imgur và domain thiếu https', () => {
+  assert.equal(
+    normalizeImageUrl('https://drive.google.com/file/d/1AbCdEf12345/view?usp=sharing'),
+    'https://drive.google.com/thumbnail?id=1AbCdEf12345&sz=w1000'
+  );
+  assert.equal(
+    normalizeImageUrl('https://drive.google.com/open?id=9ZyXwv54321'),
+    'https://drive.google.com/thumbnail?id=9ZyXwv54321&sz=w1000'
+  );
+  assert.equal(
+    normalizeImageUrl('https://www.dropbox.com/s/abc123/linen.jpg?dl=0'),
+    'https://www.dropbox.com/s/abc123/linen.jpg?raw=1'
+  );
+  assert.equal(
+    normalizeImageUrl('https://github.com/org/repo/blob/main/public/shirt.png'),
+    'https://raw.githubusercontent.com/org/repo/main/public/shirt.png'
+  );
+  assert.equal(
+    normalizeImageUrl('https://imgur.com/xYz789'),
+    'https://i.imgur.com/xYz789.jpg'
+  );
+  assert.equal(
+    normalizeImageUrl('  "//cdn.example.com/lookbook.webp"  '),
+    'https://cdn.example.com/lookbook.webp'
+  );
+  assert.equal(
+    normalizeImageUrl('images.unsplash.com/photo-123?w=800'),
+    'https://images.unsplash.com/photo-123?w=800'
+  );
+  assert.equal(isValidImageUrl('images.unsplash.com/photo-123'), true);
+  assert.equal(isValidImageUrl('not a url'), false);
 });

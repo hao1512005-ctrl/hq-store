@@ -134,6 +134,8 @@ namespace HQ.Backend.Controllers
                     p.BrandText,
                     p.Description,
                     p.ImageUrl,
+                    p.CategoryId,
+                    CategoryName = p.Category != null ? p.Category.Name : null,
                     Variants = p.Variants.Select(v => new
                     {
                         v.Id,

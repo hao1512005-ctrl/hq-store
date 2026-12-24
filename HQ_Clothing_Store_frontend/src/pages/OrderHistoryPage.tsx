@@ -427,6 +427,7 @@ const OrderHistoryPage: React.FC = () => {
                       {firstItem ? (
                         <img
                           src={getSafeProductImage(firstItem.image)}
+                          referrerPolicy="no-referrer"
                           onError={handleProductImageError}
                           alt={
                             firstItem.productName ||

@@ -40,7 +40,11 @@ namespace HQ.Backend.Controllers
                 }
 
                 string vnp_Returnurl = _configuration["VNPay:ReturnUrl"] ?? string.Empty;
-                string vnp_Url = "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html";
+                string vnp_Url = _configuration["VNPay:Url"] ?? "https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html";
+                if (!IsConfigured(vnp_Url))
+                {
+                    vnp_Url = "https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html";
+                }
                 string vnp_TmnCode = _configuration["VNPay:TmnCode"] ?? string.Empty;
                 string vnp_HashSecret = _configuration["VNPay:SecretKey"] ?? string.Empty;
 

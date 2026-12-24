@@ -141,6 +141,8 @@ public class News
     public string? ImgUrl { get; set; }
     public string? Description { get; set; }
     public string? Content { get; set; }
+    [Column("is_published")]
+    public bool IsPublished { get; set; } = true;
     [Column("created_at")]
     public DateTime CreatedAt { get; set; } = DateTime.Now;
 }

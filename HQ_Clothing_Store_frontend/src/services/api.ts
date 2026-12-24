@@ -153,6 +153,7 @@ export interface NewsManagerItem {
   content?: string;
   imgUrl?: string;
   publishDate: string;
+  isPublished?: boolean;
   createdAt: string;
 }
 

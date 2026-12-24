@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { toast } from "react-toastify";
 import {
@@ -21,6 +20,7 @@ import {
 } from "lucide-react";
 import AdminSidebar from "../../components/AdminSidebar";
 import AdminNotificationBell from "../../components/AdminNotificationBell";
+import AdminAvatarButton from "../../components/AdminAvatarButton";
 import { API_BASE } from "../../services/api";
 import {
   TIME_SLOTS,
@@ -39,24 +39,6 @@ import { HQ_STORE_LOCATIONS } from "../../utils/storeDirections";
 type ConsultationTabKey = "all" | AppointmentStatus;
 
 const ITEMS_PER_PAGE = 5;
-
-function getAdminInitial(): string {
-  try {
-    const raw = sessionStorage.getItem("auth");
-    if (!raw) return "A";
-    const parsed = JSON.parse(raw) as {
-      user?: { full_name?: string; fullName?: string; email?: string };
-    };
-    const name =
-      parsed.user?.full_name ||
-      parsed.user?.fullName ||
-      parsed.user?.email ||
-      "Admin";
-    return name.trim().charAt(0).toUpperCase() || "A";
-  } catch {
-    return "A";
-  }
-}
 
 function formatDateVi(isoDate?: string): string {
   if (!isoDate) return "—";
@@ -109,7 +91,6 @@ function escapeCsvCell(value: string | number): string {
 }
 
 const ConsultationManager = () => {
-  const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [appointments, setAppointments] = useState<StoreAppointment[]>(() =>
     readSavedAppointments()
@@ -377,7 +358,6 @@ const ConsultationManager = () => {
     toast.success(`Đã xuất danh sách ${filteredAppointments.length} lịch hẹn.`);
   };
 
-  const adminInitial = useMemo(() => getAdminInitial(), []);
   const rangeStart =
     filteredAppointments.length === 0
       ? 0
@@ -440,14 +420,7 @@ const ConsultationManager = () => {
 
             <AdminNotificationBell pendingOrdersCount={pendingOrdersCount} />
 
-            <button
-              type="button"
-              onClick={() => navigate("/admin/profile")}
-              title="Tài khoản quản trị"
-              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-linear-to-br from-rose-200 to-amber-100 text-xs font-bold text-[#141414] ring-1 ring-[#EAE8E3] transition hover:opacity-90"
-            >
-              {adminInitial}
-            </button>
+            <AdminAvatarButton />
           </div>
         </header>
 

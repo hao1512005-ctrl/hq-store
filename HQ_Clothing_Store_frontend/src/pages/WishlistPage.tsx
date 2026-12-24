@@ -376,7 +376,8 @@ const WishlistPage = () => {
                     className="relative aspect-[4/4.2] w-full cursor-pointer overflow-hidden rounded-xl bg-[#F3F2EE]"
                   >
                     <img
-                      src={item.image}
+                      src={getSafeProductImage(item.image)}
+                      referrerPolicy="no-referrer"
                       onError={handleProductImageError}
                       alt={item.name}
                       className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
